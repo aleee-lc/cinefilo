@@ -5,6 +5,7 @@ import { ApiExceptionFilter } from './http/api-exception.filter';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
+  app.enableShutdownHooks();
   app.setGlobalPrefix('api');
   app.useGlobalFilters(new ApiExceptionFilter());
 
