@@ -33,10 +33,18 @@ Para probar las reglas de recomendación de forma aislada, ejecuta `npm ci` y `n
 
 El [informe del proyecto](docs/Proyecto-integrador.md) incluye portada editable, planteamiento, requisitos, diagrama de flujo, evidencias y guía de exposición.
 
+## Experiencia móvil
+
+La barra inferior lleva a **Inicio**, **Para ti** y **Catálogo**. Los controles respetan la preferencia de movimiento reducido. En un navegador compatible puedes elegir **Instalar** o **Añadir a pantalla de inicio** para abrir Cinéfilo en su propia ventana.
+
+La instalación web está disponible en `localhost` o al servir la aplicación mediante HTTPS. El catálogo y las recomendaciones requieren conexión con el servidor. Si el navegador ya preparó la app y pierde la conexión, Cinéfilo muestra una pantalla de reintento.
+
 ## Catálogo y carátulas
 
-PostgreSQL conserva las 24 películas curadas y sus etiquetas. Con acceso a TMDB, la búsqueda por título combina los resultados locales con [TMDB Search](https://developer.themoviedb.org/reference/search-movie), con paginación. Las recomendaciones añaden candidatas de [TMDB Discover](https://developer.themoviedb.org/reference/discover-movie) y validan su duración cuando se establece un límite. El estado de ánimo de las películas externas se estima por sus géneros.
+PostgreSQL conserva la colección curada y sus etiquetas. Con acceso a TMDB, el catálogo consulta [TMDB Search](https://developer.themoviedb.org/reference/search-movie) al buscar por título y [TMDB Discover](https://developer.themoviedb.org/reference/discover-movie) al explorar, con o sin filtros. Los resultados externos tienen paginación. Sus fichas enlazan a IMDb cuando TMDB incluye el identificador. El recomendador también consulta Discover y verifica la duración cuando se establece un límite. El estado de ánimo de las películas externas se estima por sus géneros.
+
+**Solo cine LGBT+**, **Público** y **Época** se pueden combinar en el catálogo y en el recomendador. El filtro LGBT+ usa la curaduría local y palabras clave temáticas verificadas de TMDB. Público se basa en las clasificaciones de Estados Unidos. Familiar admite G y PG. Hasta adolescentes incluye PG-13. Clasificación alta corresponde a R y NC-17. Si se aplica un filtro de público, la película debe tener una clasificación conocida. En el recomendador, elige hasta 3, 5 o 10 resultados según cuántas opciones quieras revisar.
 
 Para activar el catálogo en línea, guarda el **API Read Access Token** de [la configuración de TMDB](https://www.themoviedb.org/settings/api) como `TMDB_READ_TOKEN=...` en el archivo `.env` de la raíz. Usa [la plantilla](.env.example) como referencia. Reinicia la app con `docker compose up --build --wait`. Compose entrega el token únicamente al backend y Git ignora el archivo `.env`.
 
-Sin token o si TMDB falla, la búsqueda y las recomendaciones siguen disponibles con PostgreSQL. Las carátulas de [TMDB](https://www.themoviedb.org/) tienen ilustraciones de respaldo. Para los 24 títulos locales, las rutas de carátulas se cotejaron por título y año con [Movies Dataset](https://huggingface.co/datasets/Pablinho/movies-dataset).
+Sin token o si TMDB falla, la búsqueda y las recomendaciones siguen disponibles con PostgreSQL. Las carátulas de [TMDB](https://www.themoviedb.org/) tienen ilustraciones de respaldo. Las rutas de carátulas de los 24 títulos iniciales se cotejaron por título y año con [Movies Dataset](https://huggingface.co/datasets/Pablinho/movies-dataset).

@@ -16,19 +16,21 @@
 
 Elegir una película puede requerir revisar muchos títulos y comparar género, duración y el tipo de experiencia que busca la persona. Una lista sin filtros ni criterios visibles obliga al usuario a hacer esa comparación manualmente y dificulta descubrir opciones afines a su tiempo y estado de ánimo.
 
-Cinéfilo organiza un catálogo curado y permite buscar, filtrar y ordenar películas. Además, propone hasta cinco títulos a partir de un género requerido y, opcionalmente, un estado de ánimo y una duración máxima. Cada propuesta muestra un puntaje heurístico y un motivo breve; la API también devuelve los factores de explicación disponibles para cada resultado.
+Cinéfilo organiza un catálogo curado y permite buscar, filtrar y ordenar películas. A partir de un género y las preferencias que elija la persona, propone hasta 3, 5 o 10 títulos. Cada propuesta muestra un puntaje heurístico y sus motivos.
 
 ## Objetivo del programa
 
-Construir una aplicación web que permita explorar un catálogo de películas y generar recomendaciones deterministas según preferencias explícitas de género, estado de ánimo y duración máxima. El sistema debe explicar por qué ordenó cada resultado y ofrecer una interfaz usable tanto en pantallas de escritorio como móviles.
+Construir una aplicación web que permita explorar un catálogo de películas y generar recomendaciones deterministas según preferencias explícitas de género, estado de ánimo, duración máxima, contenido LGBT+ verificado, audiencia y época de estreno. La persona también puede elegir cuántos resultados desea. El sistema debe explicar por qué ordenó cada resultado y ofrecer una interfaz usable tanto en pantallas de escritorio como móviles.
 
 ## Alcance
 
-- Catálogo curado de 24 películas precargadas en PostgreSQL, con búsqueda paginada y candidatas adicionales de TMDB si se configura el token.
+- Catálogo curado de 34 películas precargadas en PostgreSQL, incluidas 10 con temática LGBT+. Con un token de TMDB se habilitan la búsqueda paginada y las candidatas externas.
 - Géneros disponibles: acción, aventura, animación, comedia, crimen, drama, fantasía, terror, romance, ciencia ficción y suspenso.
 - Estados de ánimo disponibles: inspirador, acogedor, divertido, emotivo, tenso, desconcertante y aventurero.
 - Servicio HTTP para catálogo, géneros, detalle, recomendaciones y estado de la conexión a datos.
 - La recomendación es una heurística explicable basada en etiquetas y reglas; no entrena un modelo con datos de usuarios.
+- Filtro **Solo cine LGBT+**: incluye únicamente títulos con metadatos explícitos reconocidos; no infiere identidad ni representación a partir de la sinopsis, el título o los géneros.
+- Filtros opcionales de audiencia según clasificación de Estados Unidos y de época de estreno; la cantidad de recomendaciones se puede elegir entre 3, 5 y 10.
 
 ## Requisitos funcionales
 
@@ -39,24 +41,27 @@ Construir una aplicación web que permita explorar un catálogo de películas y 
 | RF-03 | Ordenar el catálogo por título, año o duración. | La respuesta sigue el orden seleccionado; el orden predeterminado es por título. |
 | RF-04 | Consultar el detalle de una película. | Se obtiene una película por identificador, con sus metadatos. |
 | RF-05 | Consultar los géneros disponibles. | Se muestran los géneros que admite el sistema. |
-| RF-06 | Recomendar películas según género, estado de ánimo opcional y duración máxima opcional. | La respuesta contiene hasta cinco candidatas elegibles, con puntuación y razones. |
+| RF-06 | Recomendar películas según género, estado de ánimo opcional y duración máxima opcional. | La respuesta respeta la cantidad elegida y explica la puntuación de las candidatas elegibles. |
 | RF-07 | Informar el estado de salud del servicio y la base de datos. | El endpoint de salud permite comprobar la conexión a PostgreSQL. |
+| RF-08 | Filtrar el catálogo y las recomendaciones por contenido LGBT+ verificado. | Al activar el filtro, solo aparecen títulos con metadatos explícitos reconocidos; sin activarlo, el catálogo no se restringe por esa marca. |
+| RF-09 | Filtrar por audiencia y época; elegir la cantidad de recomendaciones. | Cada filtro limita candidatas antes de puntuar; la cantidad acepta 3, 5 o 10 y por defecto es 5. |
 
 ## Requisitos no funcionales
 
 | ID | Requisito | Criterio / decisión de diseño |
 |---|---|---|
 | RNF-01 | Usabilidad. | La persona debe poder explorar el catálogo y entender las recomendaciones y sus razones sin conocer el algoritmo. |
-| RNF-02 | Adaptabilidad. | La interfaz debe mantener navegación y lectura cómodas en escritorio y móvil. |
+| RNF-02 | Adaptabilidad. | En móvil, Inicio, Para ti y Catálogo están al alcance desde una barra inferior. Las transiciones respetan la preferencia de movimiento reducido. |
 | RNF-03 | Consistencia. | Las mismas preferencias y datos deben producir el mismo orden de recomendaciones. |
 | RNF-04 | Mantenibilidad. | Interfaz, API, persistencia y reglas de recomendación tienen responsabilidades separadas. |
 | RNF-05 | Despliegue reproducible. | Los servicios deben poder iniciarse localmente con Docker Compose y la base PostgreSQL configurada. |
 | RNF-06 | Respuestas estructuradas. | La API entrega JSON; los errores usan un objeto con código y mensaje. |
 | RNF-07 | Dependencia de datos controlada. | El catálogo y las reglas funcionan con datos locales. Las carátulas de TMDB tienen una ilustración local de respaldo. |
+| RNF-08 | Procedencia transparente de atributos de representación. | La marca LGBT+ depende de palabras clave explícitas verificadas en metadatos; los datos ausentes no se presentan como confirmación. |
 
 ## Algoritmo de recomendación
 
-El sistema usa una estrategia de búsqueda y puntuación basada en reglas (content-based). Primero descarta cualquier película que no incluya el género solicitado. Si se especifica duración máxima, descarta además las películas que la exceden. El límite es un filtro estricto, no un bono de puntuación.
+El sistema usa una estrategia de búsqueda y puntuación basada en reglas (content-based). Primero descarta cualquier película que no incluya el género solicitado. Luego aplica, si se seleccionaron, el límite de duración, la marca LGBT+ verificada, la audiencia y la época. Son filtros de elegibilidad, no bonos de puntuación. Si no se selecciona el filtro LGBT+, no se excluyen títulos por esa marca. Si el dato necesario para un filtro (por ejemplo, clasificación o año) es desconocido, la película no se incluye cuando ese filtro está activo.
 
 Para cada candidata restante:
 
@@ -65,21 +70,32 @@ puntuación = 50
              + 30 si coincide con el estado de ánimo solicitado
              + suma de afinidades entre el género elegido
                y los otros géneros de la película (pesos curados de 1 a 8)
+             + 15 si se eligió Terror y LGBT+ y TMDB etiqueta el título como terror queer
 ```
 
-Luego ordena por puntuación descendente, año descendente y título ascendente, y entrega como máximo cinco resultados. Si TMDB aporta candidatas elegibles, reserva al menos un lugar para una de ellas. El ánimo de esas películas se estima por sus géneros. La API adjunta razones de coincidencia y afinidad. El puntaje es una escala interna de ordenamiento.
+Luego ordena por puntuación descendente, año descendente y título ascendente, y entrega la cantidad solicitada (3, 5 o 10; por defecto, 5). Si TMDB aporta candidatas elegibles, reserva al menos un lugar dentro del límite solicitado para una de ellas. El ánimo de esas películas se estima por sus géneros. La API adjunta razones de coincidencia y afinidad. El puntaje es una escala interna de ordenamiento.
+
+### Criterio del filtro LGBT+
+
+El filtro usa metadatos de palabras clave explícitas de TMDB (incluida la keyword LGBT+ verificada por el backend). El backend marca un título únicamente cuando confirma ese metadato; no clasifica contenido leyendo su sinopsis ni infiere orientación, identidad o representación. La propiedad `lgbt` se devuelve como `true` para títulos confirmados; si no hay evidencia verificada, el campo se omite. Esta señal describe la clasificación de metadatos disponible y no evalúa la calidad ni amplitud de la representación.
+
+### Criterio del filtro de público
+
+Se consultan las clasificaciones de Estados Unidos. Familiar admite G y PG. Hasta adolescentes añade PG-13. Clasificación alta admite R y NC-17. La curaduría temática y la clasificación de público son criterios independientes. La aplicación permite combinarlos con la época de estreno.
 
 ## Contrato de la API
 
 | Método y ruta | Uso | Respuesta principal |
 |---|---|---|
-| `GET /api/movies?genre=&search=&sort=&page=` | Consultar la colección local y, al buscar un título, paginar las coincidencias de TMDB. El orden se aplica a la página actual. | `{ "movies": [...], "hasMore": true, "tmdb": "available" }` |
+| `GET /api/movies` | Consultar la colección local. Acepta `genre`, `search`, `sort`, `page`, `lgbt`, `audience` y `period`. La búsqueda por título y la exploración por filtros incluyen TMDB cuando está disponible. | `{ "movies": [...], "hasMore": true, "tmdb": "available" }` |
 | `GET /api/movies/:id` | Consultar una película por identificador. | Objeto de película. |
 | `GET /api/genres` | Consultar las opciones de género. | `{ "genres": [{ "slug": "...", "name": "..." }] }` |
-| `GET /api/recommendations?genre=&mood=&maxDuration=` | Obtener hasta cinco recomendaciones; género requerido, las otras preferencias opcionales. | Preferencias y arreglo `recommendations` con película, puntuación y razones. |
+| `GET /api/recommendations` | Requiere `genre`. Acepta `mood`, `maxDuration`, `lgbt`, `audience`, `period` y `limit`. | Preferencias y arreglo `recommendations` con película, puntuación y razones. |
 | `GET /api/health` | Comprobar servicio y conexión a datos. | Estado de salud. |
 
 Los errores siguen la forma `{ "error": { "code": "...", "message": "..." } }`. Los parámetros inválidos de recomendación se rechazan; un identificador de película inexistente responde con error.
+
+`lgbt=true` activa el filtro. `audience` admite `family`, `teen` y `adult`. `period` admite `pre2000`, `2000s`, `2010s` y `2020plus`. `limit` admite 3, 5 y 10.
 
 ## Diagrama de flujo
 
@@ -101,9 +117,9 @@ flowchart TD
     K --> L{¿Entrada válida?}
     L -- No --> M[Indicar qué dato corregir]
     M --> K
-    L -- Sí --> N[Filtrar candidatas por género y duración]
+    L -- Sí --> N[Filtrar por género y preferencias activas]
     N --> O[Calcular puntuación y razones]
-    O --> P[Ordenar y limitar a cinco]
+    O --> P[Ordenar y limitar a la cantidad elegida]
     P --> Q{¿Hay resultados?}
     Q -- No --> R[Informar que no hay coincidencias]
     R --> K
@@ -127,25 +143,27 @@ Si el puerto 8080 está ocupado, configurar `WEB_PORT=8081` en `.env` en la raí
 1. **Inicio y catálogo:** señalar las películas y explicar que el catálogo viene de datos curados.
 2. **Búsqueda y filtros:** buscar un título, filtrar por género y cambiar el orden por título, año o duración. Explicar que la interfaz consulta la API.
 3. **Detalle:** seleccionar una película; se abre una ficha accesible que consulta el detalle por identificador. Relacionar la ventana modal con el endpoint de detalle.
-4. **Recomendaciones:** elegir primero un género (por ejemplo, `sci-fi`), ya que es obligatorio; después, elegir el ánimo **Que sorprenda** y fijar el máximo en 120 minutos. La selección se actualiza automáticamente. Mostrar el top cinco y leer un motivo junto con el puntaje.
+4. **Recomendaciones:** seleccionar **Ciencia ficción**, el ánimo **Que sorprenda** y hasta 150 minutos. Cambiar **Cantidad de recomendaciones** a 3 y leer un motivo junto con el puntaje.
 5. **Regla de decisión:** explicar que el género es requisito de elegibilidad, la duración máxima excluye títulos que no caben, y el estado de ánimo y afinidades modifican el puntaje. Señalar el desempate determinista.
-6. **Vista móvil:** reducir el viewport, abrir el menú compacto y mostrar que las tarjetas se redistribuyen y el detalle apila imagen e información; guardar la captura de evidencia móvil.
-7. **Cierre:** mencionar las limitaciones: catálogo acotado y reglas curadas; no hay personalización mediante historial ni modelo entrenado.
+6. **Filtros combinados:** activar **Solo cine LGBT+** y, en **Más filtros**, elegir **Familiar** y **Desde 2020**. En **Para ti**, seleccionar **Animación**. Mostrar una cinta elegible, como *Nimona* o *Un mundo extraño*, y su clasificación PG.
+7. **Vista móvil:** recorrer Inicio, Para ti y Catálogo desde la barra inferior. Abrir y cerrar una ficha. En localhost o HTTPS, mostrar cómo se puede añadir a la pantalla de inicio desde un navegador compatible.
+8. **Cierre:** explicar que la cobertura temática depende de las etiquetas disponibles y que el ánimo de los títulos de TMDB se estima con reglas sobre sus géneros.
 
 
 ### Comprobación reproducible
 
 Con los servicios iniciados, desde la raíz del repositorio se puede ejecutar `node scripts/smoke.mjs`. El smoke test comprueba que la web responda, que la API y PostgreSQL estén saludables, que el catálogo y géneros se consulten, que una recomendación respete el género y la duración y traiga razones, que el detalle coincida con su identificador, y que se rechacen género e identificador inexistentes.
 
-Para ejecutar las pruebas unitarias de la API: desde `backend/`, ejecutar `npm ci` y después `npm test`. La corrida disponible compila el servicio y pasa las tres pruebas unitarias del algoritmo. Estas comprobaciones automatizadas complementan el recorrido visual; no reemplazan revisar el diseño móvil.
+Para ejecutar las pruebas de la API, usar `npm ci` y `npm test` desde `backend/`. GitHub Actions también valida el catálogo y el recomendador en Docker, el recorrido móvil, el filtro LGBT+, los filtros combinados y la recuperación de conexión.
 
 | Requisito | Comprobación | Evidencia |
 |---|---|---|
 | RF-01, RF-02, RF-03 | Consultar catálogo con búsqueda, filtro y orden. | `01-inicio.png`; `node scripts/smoke.mjs` valida la respuesta de catálogo. |
 | RF-04 | Abrir detalle de una película del catálogo. | `01-inicio.png`; smoke test comprueba detalle e identificador. |
 | RF-05 | Cargar lista de géneros. | `01-inicio.png`; smoke test valida géneros. |
-| RF-06 | Pedir recomendación y comprobar género, duración, máximo de cinco y razones. | `02-recomendaciones.png`; smoke test valida restricciones y motivos. |
+| RF-06 | Pedir recomendación y comprobar género, duración, cantidad y razones. | `02-recomendaciones.png`; smoke test valida restricciones y motivos. |
 | RF-07 | Consultar el estado de salud. | `node scripts/smoke.mjs`. |
+| RF-08, RF-09 | Combinar filtro LGBT+, público y época. Probar la cantidad de resultados. | `04-lgbt.png` y pruebas de API y navegador. |
 | RNF-02 | Reducir el viewport y comprobar que controles y contenido sigan legibles. | `03-movil.png`. |
 
 ### Conceptos de programación exigidos por la consigna
@@ -165,7 +183,7 @@ Para ejecutar las pruebas unitarias de la API: desde `backend/`, ejecutar `npm c
 - **Interfaz React:** `frontend/src/main.tsx` monta `frontend/src/App.tsx`; `frontend/src/api.ts` tipa y centraliza las llamadas HTTP, y `frontend/src/styles.css` define el diseño adaptable. La vista ofrece anclas **Descubre**, **Para ti** y **Catálogo**, chips de ánimo, filtros, búsqueda, orden y una ficha accesible de película. Si falla una solicitud, muestra error y opción de reintento, sin cambiar a datos de muestra.
 - **API NestJS:** `backend/src/movies.controller.ts`, `genres.controller.ts`, `recommendations.controller.ts` y `health.controller.ts` publican las rutas. Sus servicios validan parámetros, consultan PostgreSQL y serializan resultados en JSON.
 - **Persistencia:** `backend/src/database.service.ts` crea el esquema de PostgreSQL si hace falta e inserta/actualiza el catálogo inicial idempotentemente; `backend/src/catalog.ts` contiene las películas, los géneros y los estados de ánimo curados.
-- **Recomendador:** `backend/src/recommendation.service.ts` exporta `rankMovies`, que conserva las candidatas por género y duración, puntúa afinidades y estados de ánimo, construye razones, aplica desempates estables y retorna hasta cinco películas.
+- **Recomendador:** `backend/src/recommendation.service.ts` exporta `rankMovies`. Filtra candidatas, puntúa afinidades y estados de ánimo, construye motivos, desempata y respeta la cantidad solicitada. `tmdb.service.ts` consulta y enriquece las candidatas externas.
 
 ## Trazabilidad con la rúbrica
 
@@ -181,7 +199,7 @@ Para ejecutar las pruebas unitarias de la API: desde `backend/`, ejecutar `npm c
 
 ## Conclusión
 
-Cinéfilo convierte preferencias sencillas —género, estado de ánimo y tiempo disponible— en una lista ordenada de películas acompañada de razones visibles. El proyecto conecta reglas lógicas y búsqueda con decisiones de diseño de software: requisitos, API, persistencia, validación y una interfaz adaptable. La heurística es deliberadamente transparente y reproducible; su principal límite es que depende de un catálogo pequeño y de afinidades asignadas manualmente. Como ampliación, se podría aumentar el catálogo y evaluar las reglas con preferencias reales antes de considerar técnicas más complejas.
+Cinéfilo transforma preferencias explícitas en una lista breve de películas con razones visibles. Integra reglas lógicas, búsqueda y datos de dos fuentes en una interfaz adaptable. La cobertura de los filtros depende de los metadatos disponibles y los estados de ánimo externos se estiman a partir de los géneros.
 
 ## Referencia de la consigna
 
