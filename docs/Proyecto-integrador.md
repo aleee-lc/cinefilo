@@ -24,9 +24,9 @@ Construir una aplicación web que permita explorar un catálogo de películas y 
 
 ## Alcance
 
-- Catálogo curado de 34 películas precargadas en PostgreSQL, incluidas 10 con temática LGBT+. Con un token de TMDB se habilitan la búsqueda paginada y las candidatas externas.
+- Catálogo curado de 41 películas precargadas en PostgreSQL, incluidas 11 con temática LGBT+. Con un token de TMDB se habilitan la búsqueda paginada y las candidatas externas.
 - Géneros disponibles: acción, aventura, animación, comedia, crimen, drama, fantasía, terror, romance, ciencia ficción y suspenso.
-- Estados de ánimo disponibles: inspirador, acogedor, divertido, emotivo, tenso, desconcertante y aventurero.
+- Estados de ánimo disponibles: inspirador, acogedor, divertido, emotivo, tenso, desconcertante, aventurero y corazón roto.
 - Servicio HTTP para catálogo, géneros, detalle, recomendaciones y estado de la conexión a datos.
 - La recomendación es una heurística explicable basada en etiquetas y reglas; no entrena un modelo con datos de usuarios.
 - Filtro **Solo cine LGBT+**: incluye únicamente títulos con metadatos explícitos reconocidos; no infiere identidad ni representación a partir de la sinopsis, el título o los géneros.
@@ -45,6 +45,7 @@ Construir una aplicación web que permita explorar un catálogo de películas y 
 | RF-07 | Informar el estado de salud del servicio y la base de datos. | El endpoint de salud permite comprobar la conexión a PostgreSQL. |
 | RF-08 | Filtrar el catálogo y las recomendaciones por contenido LGBT+ verificado. | Al activar el filtro, solo aparecen títulos con metadatos explícitos reconocidos; sin activarlo, el catálogo no se restringe por esa marca. |
 | RF-09 | Filtrar por audiencia y época; elegir la cantidad de recomendaciones. | Cada filtro limita candidatas antes de puntuar; la cantidad acepta 3, 5 o 10 y por defecto es 5. |
+| RF-10 | Explorar por temporada y recomendar historias de desamor. | Navidad y Spooky Season limitan catálogo y recomendaciones. Corazón roto selecciona historias curadas o con metadatos de ruptura, desamor o amor no correspondido. |
 
 ## Requisitos no funcionales
 
@@ -83,19 +84,23 @@ El filtro usa metadatos de palabras clave explícitas de TMDB (incluida la keywo
 
 Se consultan las clasificaciones de Estados Unidos. Familiar admite G y PG. Hasta adolescentes añade PG-13. Clasificación alta admite R y NC-17. La curaduría temática y la clasificación de público son criterios independientes. La aplicación permite combinarlos con la época de estreno.
 
+### Temporada y corazón roto
+
+La temporada se asigna por curaduría local y palabras clave de TMDB. Navidad exige una temática navideña. Spooky Season agrupa Halloween, brujas, fantasmas y terror sobrenatural. Corazón roto es una selección temática de historias de desamor, ruptura o amor no correspondido. La ficha muestra los motivos de la recomendación.
+
 ## Contrato de la API
 
 | Método y ruta | Uso | Respuesta principal |
 |---|---|---|
-| `GET /api/movies` | Consultar la colección local. Acepta `genre`, `search`, `sort`, `page`, `lgbt`, `audience` y `period`. La búsqueda por título y la exploración por filtros incluyen TMDB cuando está disponible. | `{ "movies": [...], "hasMore": true, "tmdb": "available" }` |
+| `GET /api/movies` | Consultar la colección local. Acepta `genre`, `search`, `sort`, `page`, `lgbt`, `audience`, `period` y `season`. La búsqueda por título y la exploración por filtros incluyen TMDB cuando está disponible. | `{ "movies": [...], "hasMore": true, "tmdb": "available" }` |
 | `GET /api/movies/:id` | Consultar una película por identificador. | Objeto de película. |
 | `GET /api/genres` | Consultar las opciones de género. | `{ "genres": [{ "slug": "...", "name": "..." }] }` |
-| `GET /api/recommendations` | Requiere `genre`. Acepta `mood`, `maxDuration`, `lgbt`, `audience`, `period` y `limit`. | Preferencias y arreglo `recommendations` con película, puntuación y razones. |
+| `GET /api/recommendations` | Requiere `genre`. Acepta `mood`, `maxDuration`, `lgbt`, `audience`, `period`, `season` y `limit`. | Preferencias y arreglo `recommendations` con película, puntuación y razones. |
 | `GET /api/health` | Comprobar servicio y conexión a datos. | Estado de salud. |
 
 Los errores siguen la forma `{ "error": { "code": "...", "message": "..." } }`. Los parámetros inválidos de recomendación se rechazan; un identificador de película inexistente responde con error.
 
-`lgbt=true` activa el filtro. `audience` admite `family`, `teen` y `adult`. `period` admite `pre2000`, `2000s`, `2010s` y `2020plus`. `limit` admite 3, 5 y 10.
+`lgbt=true` activa el filtro. `audience` admite `family`, `teen` y `adult`. `period` admite `pre2000`, `2000s`, `2010s` y `2020plus`. `season` admite `christmas` y `halloween`. El ánimo Corazón roto se solicita con `mood=heartbreak`. `limit` admite 3, 5 y 10.
 
 ## Diagrama de flujo
 
@@ -164,6 +169,7 @@ Para ejecutar las pruebas de la API, usar `npm ci` y `npm test` desde `backend/`
 | RF-06 | Pedir recomendación y comprobar género, duración, cantidad y razones. | `02-recomendaciones.png`; smoke test valida restricciones y motivos. |
 | RF-07 | Consultar el estado de salud. | `node scripts/smoke.mjs`. |
 | RF-08, RF-09 | Combinar filtro LGBT+, público y época. Probar la cantidad de resultados. | `04-lgbt.png` y pruebas de API y navegador. |
+| RF-10 | Elegir Navidad desde el panel móvil y abrir los motivos de una recomendación de Corazón roto. | `06-filtros-movil.png` y pruebas de API y navegador. |
 | RNF-02 | Reducir el viewport y comprobar que controles y contenido sigan legibles. | `03-movil.png`. |
 
 ### Conceptos de programación exigidos por la consigna

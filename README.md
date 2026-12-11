@@ -45,6 +45,8 @@ PostgreSQL conserva la colección curada y sus etiquetas. Con acceso a TMDB, el 
 
 **Solo cine LGBT+**, **Público** y **Época** se pueden combinar en el catálogo y en el recomendador. El filtro LGBT+ usa la curaduría local y palabras clave temáticas verificadas de TMDB. Público se basa en las clasificaciones de Estados Unidos. Familiar admite G y PG. Hasta adolescentes incluye PG-13. Clasificación alta corresponde a R y NC-17. Si se aplica un filtro de público, la película debe tener una clasificación conocida. En el recomendador, elige hasta 3, 5 o 10 resultados según cuántas opciones quieras revisar.
 
+En **Más filtros**, elige **Navidad** o **Spooky Season** para explorar películas por tema. Spooky Season reúne Halloween, brujas, fantasmas y terror sobrenatural. En **Para ti**, el ánimo **Corazón roto** busca historias de desamor, ruptura o amor no correspondido. Puedes combinar estas opciones con el resto de los filtros. La ficha de cada recomendación muestra todos sus motivos.
+
 Para activar el catálogo en línea, guarda el **API Read Access Token** de [la configuración de TMDB](https://www.themoviedb.org/settings/api) como `TMDB_READ_TOKEN=...` en el archivo `.env` de la raíz. Usa [la plantilla](.env.example) como referencia. Reinicia la app con `docker compose up --build --wait`. Compose entrega el token únicamente al backend y Git ignora el archivo `.env`.
 
 Sin token o si TMDB falla, la búsqueda y las recomendaciones siguen disponibles con PostgreSQL. Las carátulas de [TMDB](https://www.themoviedb.org/) tienen ilustraciones de respaldo. Las rutas de carátulas de los 24 títulos iniciales se cotejaron por título y año con [Movies Dataset](https://huggingface.co/datasets/Pablinho/movies-dataset).

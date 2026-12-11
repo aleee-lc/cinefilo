@@ -123,6 +123,36 @@ async function verify() {
     await nav.getByRole('link', { name: 'Catálogo', exact: true }).click();
     await nav.locator('a[aria-current="location"]').filter({ hasText: 'Catálogo' }).waitFor();
     await mobile.screenshot({ path: join(output, '03-movil.png'), animations: 'disabled' });
+
+    const mobileCatalog = mobile.locator('#catalogo');
+    await mobileCatalog.locator('summary').filter({ hasText: 'Más filtros' }).click();
+    const [seasonResponse] = await Promise.all([
+      responseFor(mobile, '/api/movies', { season: 'christmas' }),
+      mobileCatalog.locator('#catalog-season').selectOption('christmas'),
+    ]);
+    const { movies: seasonal } = await seasonResponse.json();
+    assert.ok(seasonal.length > 0 && seasonal.every(({ seasons }) => seasons.includes('christmas')));
+    await mobileCatalog.locator('.movie-card').first().waitFor();
+    await mobileCatalog.locator('summary').evaluate((summary) => summary.scrollIntoView({ block: 'start' }));
+    await mobileCatalog.locator('.movie-card .poster__image').evaluateAll((images) =>
+      Promise.allSettled(images.slice(0, 2).map((image) => image.decode())));
+    await mobile.screenshot({ path: join(output, '06-filtros-movil.png'), animations: 'disabled' });
+
+    const mobileRecommender = mobile.locator('#para-ti');
+    assert.equal(await mobileRecommender.locator('#recommender-season').inputValue(), 'christmas');
+    await mobileCatalog.locator('#catalog-season').selectOption('');
+    await nav.getByRole('link', { name: 'Para ti', exact: true }).click();
+    await mobileRecommender.getByRole('button', { name: 'Corazón roto', exact: true }).click();
+    const [heartbreakResponse] = await Promise.all([
+      responseFor(mobile, '/api/recommendations', { mood: 'heartbreak', genre: 'romance' }),
+      mobileRecommender.getByRole('button', { name: 'Romance', exact: true }).click(),
+    ]);
+    const { recommendations: heartbreak } = await heartbreakResponse.json();
+    assert.ok(heartbreak.length > 0 && heartbreak.every(({ movie }) => movie.moods.includes('heartbreak')));
+    await mobileRecommender.getByRole('button', { name: `Ver detalles de ${heartbreak[0].movie.title}` }).first().click();
+    await mobile.getByRole('dialog').getByText(/Explora el desamor/).waitFor();
+    await mobile.getByRole('button', { name: 'Cerrar detalles' }).click();
+
     if (process.env.CINEFILO_AXE) {
       await mobile.addScriptTag({ path: process.env.CINEFILO_AXE });
       const issues = await mobile.evaluate(async () => {
@@ -137,6 +167,15 @@ async function verify() {
     await narrow.goto(base);
     const firstCard = narrow.locator('#catalogo .movie-card').first();
     await firstCard.locator('img[src^="/art/genre-"]').waitFor();
+    const narrowFilters = narrow.locator('#catalogo .advanced-filters');
+    await narrowFilters.locator('summary').click();
+    const controls = await narrowFilters.locator('select').evaluateAll((selects) =>
+      selects.map((select) => {
+        const { x, right, height } = select.getBoundingClientRect();
+        return { x, right, height };
+      }));
+    assert.equal(controls.length, 3);
+    assert.ok(controls.every(({ x, right, height }) => x >= 0 && right <= 320 && height >= 44));
     assert.ok(await narrow.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await firstCard.click();
     const sheet = narrow.getByRole('dialog');
@@ -165,7 +204,7 @@ async function verify() {
       await film.locator('.poster--official img').evaluate((poster) => poster.decode());
       await mobile.screenshot({ path: join(output, '05-leviticus.png'), animations: 'disabled' });
     }
-    console.log('Cinéfilo OK · catálogo y recomendaciones LGBT+ · navegación móvil · recuperación de conexión');
+    console.log('Cinéfilo OK · filtros de temporada y desamor · navegación móvil · recuperación de conexión');
   } finally {
     await browser.close();
   }

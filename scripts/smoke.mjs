@@ -69,6 +69,19 @@ assert.ok(teenList.recommendations.every(({ movie }) =>
 await json('/api/movies?audience=otra', 400);
 await json('/api/movies?period=otra', 400);
 await json('/api/recommendations?genre=drama&limit=100', 400);
+await json('/api/movies?season=verano', 400);
+await json('/api/recommendations?genre=drama&season=verano', 400);
+
+const christmas = await json('/api/movies?season=christmas&lgbt=true');
+assert.ok(christmas.movies.some(({ id }) => id === 'happiest-season'));
+assert.ok(christmas.movies.every(({ seasons, lgbt }) => lgbt === true && seasons.includes('christmas')));
+const spooky = await json('/api/recommendations?genre=horror&season=halloween&maxDuration=100&limit=3');
+assert.ok(spooky.recommendations.length > 0);
+assert.ok(spooky.recommendations.every(({ movie }) => movie.seasons.includes('halloween') && movie.durationMinutes <= 100));
+const heartbreak = await json('/api/recommendations?genre=romance&mood=heartbreak&limit=3');
+assert.ok(heartbreak.recommendations.length > 0);
+assert.ok(heartbreak.recommendations.every(({ movie, reasons }) =>
+  movie.moods.includes('heartbreak') && reasons.some((reason) => reason.includes('desamor'))));
 
 if (process.env.CINEFILO_LIVE_TMDB === '1') {
   assert.ok(movies.some(({ source }) => source === 'tmdb'), 'La primera página también descubre títulos de TMDB');
@@ -85,7 +98,11 @@ if (process.env.CINEFILO_LIVE_TMDB === '1') {
   assert.equal(leviticus.imdbId, 'tt39143902');
   assert.equal(leviticus.certification, 'R');
   assert.ok(leviticus.posterPath);
+  const holiday = await json('/api/movies?season=christmas');
+  assert.ok(holiday.movies.some(({ source, seasons }) => source === 'tmdb' && seasons.includes('christmas')));
+  assert.ok(christmas.movies.some(({ source }) => source === 'tmdb'), 'Navidad LGBT+ también descubre títulos externos');
+  assert.ok(spooky.recommendations.some(({ movie }) => movie.source === 'tmdb'));
   console.log(`TMDB en vivo · ${discovery.movies.length} títulos de terror LGBT+ · ficha de Leviticus enlazada a IMDb`);
 }
 
-console.log(`Cinéfilo OK · ${movies.filter(({ source }) => source !== 'tmdb').length} películas locales · ${genres.length} géneros · LGBT+, público, época y cantidad · manifiesto instalable`);
+console.log(`Cinéfilo OK · ${movies.filter(({ source }) => source !== 'tmdb').length} películas locales · ${genres.length} géneros · filtros combinados y manifiesto instalable`);
