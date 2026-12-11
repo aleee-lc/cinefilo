@@ -46,6 +46,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['tense', 'mind-bending'],
     tags: ['vigilantes', 'moral dilemmas', 'gotham'],
     artKey: 'the-dark-knight',
+    certification: 'PG-13',
+    certificationCountry: 'US',
   },
   {
     id: 'mad-max-fury-road',
@@ -58,6 +60,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['tense', 'adventurous'],
     tags: ['dystopia', 'chases', 'survival'],
     artKey: 'mad-max-fury-road',
+    certification: 'R',
+    certificationCountry: 'US',
   },
   {
     id: 'mission-impossible-fallout',
@@ -70,6 +74,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['tense', 'adventurous'],
     tags: ['espionage', 'stunts', 'time pressure'],
     artKey: 'mission-impossible-fallout',
+    certification: 'PG-13',
+    certificationCountry: 'US',
   },
   {
     id: 'spider-man-into-the-spider-verse',
@@ -82,6 +88,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['uplifting', 'funny', 'adventurous'],
     tags: ['multiverse', 'coming of age', 'superheroes'],
     artKey: 'spider-man-into-the-spider-verse',
+    certification: 'PG',
+    certificationCountry: 'US',
   },
   {
     id: 'toy-story',
@@ -94,6 +102,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['uplifting', 'cozy', 'funny'],
     tags: ['friendship', 'toys', 'family'],
     artKey: 'toy-story',
+    certification: 'G',
+    certificationCountry: 'US',
   },
   {
     id: 'spirited-away',
@@ -106,6 +116,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['cozy', 'emotional', 'adventurous'],
     tags: ['spirits', 'courage', 'wonder'],
     artKey: 'spirited-away',
+    certification: 'PG',
+    certificationCountry: 'US',
   },
   {
     id: 'groundhog-day',
@@ -118,6 +130,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['uplifting', 'cozy', 'funny'],
     tags: ['time loop', 'self discovery', 'small town'],
     artKey: 'groundhog-day',
+    certification: 'PG',
+    certificationCountry: 'US',
   },
   {
     id: 'the-grand-budapest-hotel',
@@ -130,6 +144,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['funny', 'adventurous'],
     tags: ['friendship', 'heist', 'eccentric characters'],
     artKey: 'the-grand-budapest-hotel',
+    certification: 'R',
+    certificationCountry: 'US',
   },
   {
     id: 'the-godfather',
@@ -142,6 +158,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['tense', 'emotional'],
     tags: ['family', 'power', 'loyalty'],
     artKey: 'the-godfather',
+    certification: 'R',
+    certificationCountry: 'US',
   },
   {
     id: 'knives-out',
@@ -154,6 +172,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['funny', 'tense', 'mind-bending'],
     tags: ['mystery', 'family secrets', 'investigation'],
     artKey: 'knives-out',
+    certification: 'PG-13',
+    certificationCountry: 'US',
   },
   {
     id: 'the-shawshank-redemption',
@@ -166,6 +186,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['uplifting', 'emotional'],
     tags: ['friendship', 'hope', 'perseverance'],
     artKey: 'the-shawshank-redemption',
+    certification: 'R',
+    certificationCountry: 'US',
   },
   {
     id: 'pride-and-prejudice',
@@ -178,6 +200,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['cozy', 'emotional'],
     tags: ['family', 'second chances', 'period setting'],
     artKey: 'pride-and-prejudice',
+    certification: 'PG',
+    certificationCountry: 'US',
   },
   {
     id: 'little-women',
@@ -190,6 +214,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['uplifting', 'cozy', 'emotional'],
     tags: ['sisters', 'coming of age', 'ambition'],
     artKey: 'little-women',
+    certification: 'PG',
+    certificationCountry: 'US',
   },
   {
     id: 'la-la-land',
@@ -202,6 +228,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['uplifting', 'emotional'],
     tags: ['music', 'ambition', 'love'],
     artKey: 'la-la-land',
+    certification: 'PG-13',
+    certificationCountry: 'US',
   },
   {
     id: 'the-lord-of-the-rings-the-fellowship-of-the-ring',
@@ -214,6 +242,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['emotional', 'adventurous'],
     tags: ['friendship', 'quest', 'good versus evil'],
     artKey: 'the-lord-of-the-rings-the-fellowship-of-the-ring',
+    certification: 'PG-13',
+    certificationCountry: 'US',
   },
   {
     id: 'the-princess-bride',
@@ -226,6 +256,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['uplifting', 'funny', 'adventurous'],
     tags: ['true love', 'swordplay', 'fairy tale'],
     artKey: 'the-princess-bride',
+    certification: 'PG',
+    certificationCountry: 'US',
   },
   {
     id: 'pans-labyrinth',
@@ -238,6 +270,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['tense', 'emotional'],
     tags: ['mythology', 'courage', 'dark fairy tale'],
     artKey: 'pans-labyrinth',
+    certification: 'R',
+    certificationCountry: 'US',
   },
   {
     id: 'get-out',
@@ -250,6 +284,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['tense', 'mind-bending'],
     tags: ['social satire', 'secrets', 'suspense'],
     artKey: 'get-out',
+    certification: 'R',
+    certificationCountry: 'US',
   },
   {
     id: 'a-quiet-place',
@@ -262,6 +298,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['tense', 'emotional'],
     tags: ['family', 'survival', 'monsters'],
     artKey: 'a-quiet-place',
+    certification: 'PG-13',
+    certificationCountry: 'US',
   },
   {
     id: 'the-shining',
@@ -274,6 +312,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['tense', 'mind-bending'],
     tags: ['isolation', 'haunted hotel', 'psychological'],
     artKey: 'the-shining',
+    certification: 'R',
+    certificationCountry: 'US',
   },
   {
     id: 'arrival',
@@ -286,6 +326,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['emotional', 'mind-bending'],
     tags: ['first contact', 'language', 'time'],
     artKey: 'arrival',
+    certification: 'PG-13',
+    certificationCountry: 'US',
   },
   {
     id: 'the-matrix',
@@ -298,6 +340,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['tense', 'mind-bending'],
     tags: ['simulation', 'resistance', 'identity'],
     artKey: 'the-matrix',
+    certification: 'R',
+    certificationCountry: 'US',
   },
   {
     id: 'interstellar',
@@ -310,6 +354,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['emotional', 'mind-bending', 'adventurous'],
     tags: ['space travel', 'family', 'survival'],
     artKey: 'interstellar',
+    certification: 'PG-13',
+    certificationCountry: 'US',
   },
   {
     id: 'jurassic-park',
@@ -322,6 +368,8 @@ export const SEED_MOVIES: Movie[] = [
     moods: ['tense', 'adventurous'],
     tags: ['dinosaurs', 'survival', 'science'],
     artKey: 'jurassic-park',
+    certification: 'PG-13',
+    certificationCountry: 'US',
   },
   {
     id: 'pride',
