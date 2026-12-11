@@ -6,6 +6,7 @@ import { MoviesController } from './movies.controller';
 import { MoviesService } from './movies.service';
 import { RecommendationsController } from './recommendations.controller';
 import { RecommendationService } from './recommendation.service';
+import { TmdbService } from './tmdb.service';
 
 @Module({
   controllers: [
@@ -14,6 +15,6 @@ import { RecommendationService } from './recommendation.service';
     MoviesController,
     RecommendationsController,
   ],
-  providers: [DatabaseService, MoviesService, RecommendationService],
+  providers: [DatabaseService, MoviesService, RecommendationService, TmdbService],
 })
 export class AppModule {}

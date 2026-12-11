@@ -35,6 +35,8 @@ El [informe del proyecto](docs/Proyecto-integrador.md) incluye portada editable,
 
 ## Catálogo y carátulas
 
-PostgreSQL contiene 24 películas curadas. Las fichas muestran carátulas servidas por [The Movie Database (TMDB)](https://www.themoviedb.org/). Las rutas se cotejaron por título y año con [Movies Dataset](https://huggingface.co/datasets/Pablinho/movies-dataset). Si una carátula falla, la app muestra una ilustración local por género y mantiene disponibles la búsqueda y las recomendaciones.
+PostgreSQL conserva las 24 películas curadas y sus etiquetas. Con acceso a TMDB, la búsqueda por título combina los resultados locales con [TMDB Search](https://developer.themoviedb.org/reference/search-movie), con paginación. Las recomendaciones añaden candidatas de [TMDB Discover](https://developer.themoviedb.org/reference/discover-movie) y validan su duración cuando se establece un límite. El estado de ánimo de las películas externas se estima por sus géneros.
 
-TMDB ofrece un [catálogo mucho más amplio](https://www.themoviedb.org/movie). Su [API Discover](https://developer.themoviedb.org/reference/discover-movie) permite consultar y filtrar ese catálogo con credenciales. El MVP enlaza las imágenes de sus 24 títulos y arranca sin clave de TMDB.
+Para activar el catálogo en línea, guarda el **API Read Access Token** de [la configuración de TMDB](https://www.themoviedb.org/settings/api) como `TMDB_READ_TOKEN=...` en el archivo `.env` de la raíz. Usa [la plantilla](.env.example) como referencia. Reinicia la app con `docker compose up --build --wait`. Compose entrega el token únicamente al backend y Git ignora el archivo `.env`.
+
+Sin token o si TMDB falla, la búsqueda y las recomendaciones siguen disponibles con PostgreSQL. Las carátulas de [TMDB](https://www.themoviedb.org/) tienen ilustraciones de respaldo. Para los 24 títulos locales, las rutas de carátulas se cotejaron por título y año con [Movies Dataset](https://huggingface.co/datasets/Pablinho/movies-dataset).

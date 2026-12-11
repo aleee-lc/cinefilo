@@ -20,6 +20,7 @@ services:
     environment:
       PORT: 3001
       DATABASE_URL: postgresql://cinefilo:cinefilo_dev@db:5432/cinefilo
+      TMDB_READ_TOKEN: ${TMDB_READ_TOKEN:-}
     depends_on:
       db:
         condition: service_healthy

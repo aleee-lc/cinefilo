@@ -1,7 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { GENRES, MOODS, MOOD_NAMES } from './catalog';
-import { Movie, Recommendation, RecommendationOptions } from './movie.model';
+import { Movie, Recommendation, RecommendationOptions, TmdbStatus } from './movie.model';
 import { MoviesService } from './movies.service';
+import { TmdbService } from './tmdb.service';
 
 const GENRE_AFFINITY: Record<string, Record<string, number>> = {
   action: { adventure: 6, crime: 3, fantasy: 2, 'sci-fi': 5, thriller: 7 },
@@ -23,7 +24,8 @@ export function rankMovies(
 ): Recommendation[] {
   const eligible = movies.filter((movie) => {
     const hasGenre = movie.genres.includes(options.genre);
-    const withinDuration = options.maxDuration === undefined || movie.durationMinutes <= options.maxDuration;
+    const withinDuration = options.maxDuration === undefined ||
+      (movie.durationMinutes !== null && movie.durationMinutes <= options.maxDuration);
     return hasGenre && withinDuration;
   });
 
@@ -33,7 +35,10 @@ export function rankMovies(
       const reasons = [`Coincide con el género seleccionado: ${genreName(options.genre)}.`];
       if (options.mood && movie.moods.includes(options.mood)) {
         score += 30;
-        reasons.push(`Encaja con el ánimo ${MOOD_NAMES[options.mood as keyof typeof MOOD_NAMES]}.`);
+        const moodName = MOOD_NAMES[options.mood as keyof typeof MOOD_NAMES];
+        reasons.push(movie.source === 'tmdb'
+          ? `Por sus géneros, podría encajar con un ánimo ${moodName}.`
+          : `Encaja con el ánimo ${moodName}.`);
       }
 
       const weights = GENRE_AFFINITY[options.genre] ?? {};
@@ -52,7 +57,7 @@ export function rankMovies(
     })
     .sort((left, right) =>
       right.score - left.score ||
-      right.movie.year - left.movie.year ||
+      (right.movie.year ?? 0) - (left.movie.year ?? 0) ||
       left.movie.title.localeCompare(right.movie.title),
     )
     .slice(0, options.limit ?? 5);
@@ -64,13 +69,14 @@ function genreName(slug: string): string {
 
 @Injectable()
 export class RecommendationService {
-  constructor(private readonly movies: MoviesService) {}
+  constructor(private readonly movies: MoviesService, private readonly tmdb: TmdbService) {}
 
   async recommend(options: Omit<RecommendationOptions, 'limit'>): Promise<{
     genre: string;
     mood: string | null;
     maxDuration: number | null;
     recommendations: Recommendation[];
+    tmdb: TmdbStatus;
   }> {
     const genre = options.genre.trim().toLowerCase();
     if (!GENRES.some((item) => item.slug === genre)) {
@@ -86,12 +92,17 @@ export class RecommendationService {
       throw new BadRequestException('maxDuration debe ser un número entero entre 1 y 600.');
     }
 
-    const catalog = await this.movies.findAll();
-    const recommendations = rankMovies(catalog, {
-      genre,
-      ...(mood ? { mood } : {}),
-      ...(maxDuration === undefined ? {} : { maxDuration }),
-    });
-    return { genre, mood: mood ?? null, maxDuration: maxDuration ?? null, recommendations };
+    const [catalog, remote] = await Promise.all([
+      this.movies.findAll({ genre }),
+      this.tmdb.discover(genre, maxDuration),
+    ]);
+    const filters = { genre, mood, maxDuration };
+    const recommendations = rankMovies([...catalog, ...remote.movies], filters);
+    // Surface one eligible discovery even when the curated titles score higher.
+    if (recommendations.length === 5 && !recommendations.some(({ movie }) => movie.source === 'tmdb')) {
+      const [discovery] = rankMovies(remote.movies, { ...filters, limit: 1 });
+      if (discovery) recommendations[4] = discovery;
+    }
+    return { genre, mood: mood ?? null, maxDuration: maxDuration ?? null, recommendations, tmdb: remote.tmdb };
   }
 }

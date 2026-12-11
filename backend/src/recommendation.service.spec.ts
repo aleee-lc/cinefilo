@@ -24,7 +24,7 @@ test('maxDuration is an eligibility filter and does not add score', () => {
   const withoutDuration = rankMovies(sampleMovies, { genre: 'comedy' });
   const withDuration = rankMovies(sampleMovies, { genre: 'comedy', maxDuration: 90 });
   assert.equal(withDuration.length, 2);
-  assert.ok(withDuration.every((item) => item.movie.durationMinutes <= 90));
+  assert.ok(withDuration.every(({ movie }) => movie.durationMinutes !== null && movie.durationMinutes <= 90));
   assert.equal(withDuration[0].score, withoutDuration[0].score);
   assert.ok(withDuration[0].reasons.some((reason) => reason.includes('90 minutos')));
 });

@@ -1,15 +1,19 @@
 export interface Movie {
   id: string;
   title: string;
-  year: number;
+  year: number | null;
   director: string;
   overview: string;
-  durationMinutes: number;
+  durationMinutes: number | null;
   genres: string[];
   moods: string[];
   tags: string[];
   artKey: string;
+  posterPath?: string;
+  source?: 'tmdb';
 }
+
+export type TmdbStatus = 'disabled' | 'available' | 'unavailable';
 
 export interface Genre {
   slug: string;

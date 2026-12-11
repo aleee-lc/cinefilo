@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { DatabaseService } from './database.service';
+import { MoviesService } from './movies.service';
+import { RecommendationService } from './recommendation.service';
+import { TmdbService } from './tmdb.service';
+
+const remoteMovie = {
+  id: 900001, title: 'Aventura de prueba', release_date: '2024-05-01',
+  overview: 'Sinopsis de prueba.', genre_ids: [12, 878],
+  poster_path: '/testPoster.jpg',
+};
+
+function makeTmdb(token?: string) {
+  const original = process.env.TMDB_READ_TOKEN;
+  if (token) process.env.TMDB_READ_TOKEN = token;
+  else delete process.env.TMDB_READ_TOKEN;
+  try {
+    return new TmdbService();
+  } finally {
+    if (original === undefined) delete process.env.TMDB_READ_TOKEN;
+    else process.env.TMDB_READ_TOKEN = original;
+  }
+}
+
+const local = {
+  id: 'pelicula-local', title: 'Película local', year: 2022, director: 'Directora',
+  overview: '', duration_minutes: 88, genres: ['adventure', 'action'],
+  moods: ['adventurous'], tags: [], art_key: 'pelicula-local',
+};
+
+function makeMovies(tmdb: TmdbService, rows = [local]) {
+  const database = { query: async () => ({ rows }) } as unknown as DatabaseService;
+  return new MoviesService(database, tmdb);
+}
+
+test('search merges local and remote titles, filters by genre and paginates TMDB results', async (t) => {
+  const tmdb = makeTmdb('test-token');
+  t.mock.method(globalThis, 'fetch', async (url: URL, options: RequestInit) => {
+    assert.equal(url.origin, 'https://api.themoviedb.org');
+    assert.equal(url.pathname, '/3/search/movie');
+    assert.equal(url.searchParams.get('query'), 'aventura & cine');
+    assert.equal(url.searchParams.get('include_adult'), 'false');
+    assert.equal(new Headers(options.headers).get('Authorization'), 'Bearer test-token');
+    return Response.json({
+      total_pages: 2,
+      results: [remoteMovie, { ...remoteMovie, id: 603 }, { ...remoteMovie, id: 123, genre_ids: [35] }],
+    });
+  });
+  const movies = makeMovies(tmdb, [{ ...local, id: 'the-matrix' }]);
+  const options = { search: 'aventura & cine', genre: 'adventure' };
+  const first = await movies.list(options, 1);
+  assert.equal(first.tmdb, 'available');
+  assert.equal(first.hasMore, true);
+  assert.deepEqual(first.movies.map((movie) => movie.id), ['tmdb-900001', 'the-matrix']);
+  assert.equal(first.movies[0].posterPath, '/testPoster.jpg');
+  assert.equal(first.movies[0].durationMinutes, null);
+  const second = await movies.list(options, 2);
+  assert.equal(second.hasMore, false);
+  assert.deepEqual(second.movies.map((movie) => movie.id), ['tmdb-900001', 'tmdb-603']);
+});
+
+test('includes an eligible TMDB recommendation and verifies actual runtime when restricted', async (t) => {
+  const tmdb = makeTmdb('test-token');
+  const fetchMock = t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    if (url.pathname === '/3/discover/movie') {
+      assert.equal(url.searchParams.get('with_genres'), '12');
+      assert.equal(url.searchParams.get('with_runtime.lte'), '100');
+      return Response.json({ results: [remoteMovie, { ...remoteMovie, id: 900002 }] });
+    }
+    assert.equal(url.searchParams.get('append_to_response'), 'credits');
+    const id = Number(url.pathname.split('/').at(-1));
+    return Response.json({
+      ...remoteMovie, id, runtime: id === 900001 ? 92 : 130,
+      credits: { crew: [{ job: 'Director', name: 'Dirección de prueba' }] },
+    });
+  });
+  const movies = makeMovies(tmdb, Array.from({ length: 5 }, (_, index) => ({
+    ...local, id: `local-${index}`, genres: ['adventure', 'fantasy'], year: 2026,
+  })));
+  const service = new RecommendationService(movies, tmdb);
+  const result = await service.recommend({ genre: 'adventure', maxDuration: 100, mood: 'adventurous' });
+  assert.equal(result.recommendations.length, 5);
+  assert.equal(result.tmdb, 'available');
+  const remote = result.recommendations.find(({ movie }) => movie.source === 'tmdb');
+  assert.equal(remote?.movie.id, 'tmdb-900001');
+  assert.equal(remote.movie.durationMinutes, 92);
+  assert.ok(remote.reasons.some((reason) => reason.includes('podría encajar')));
+  const detail = await movies.findById('tmdb-900001');
+  assert.equal(detail.director, 'Dirección de prueba');
+  assert.equal(fetchMock.mock.callCount(), 3);
+});
+
+test('keeps local results when TMDB is not configured or rate limits requests', async (t) => {
+  const unconfigured = makeTmdb();
+  assert.equal((await makeMovies(unconfigured).list({ search: 'cine' }, 1)).tmdb, 'disabled');
+
+  const tmdb = makeTmdb('test-token');
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () =>
+    new Response(null, { status: 429, headers: { 'retry-after': '4' } }));
+  const movies = makeMovies(tmdb);
+  const list = await movies.list({ search: 'cine' }, 1);
+  assert.equal(list.tmdb, 'unavailable');
+  assert.equal(list.movies[0].id, local.id);
+  const recommendations = await new RecommendationService(movies, tmdb).recommend({ genre: 'adventure' });
+  assert.equal(recommendations.tmdb, 'unavailable');
+  assert.equal(recommendations.recommendations[0].movie.id, local.id);
+  assert.equal(fetchMock.mock.callCount(), 1);
+});

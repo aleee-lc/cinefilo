@@ -24,7 +24,7 @@ Construir una aplicación web que permita explorar un catálogo de películas y 
 
 ## Alcance
 
-- Catálogo curado de 24 películas precargadas en PostgreSQL.
+- Catálogo curado de 24 películas precargadas en PostgreSQL, con búsqueda paginada y candidatas adicionales de TMDB si se configura el token.
 - Géneros disponibles: acción, aventura, animación, comedia, crimen, drama, fantasía, terror, romance, ciencia ficción y suspenso.
 - Estados de ánimo disponibles: inspirador, acogedor, divertido, emotivo, tenso, desconcertante y aventurero.
 - Servicio HTTP para catálogo, géneros, detalle, recomendaciones y estado de la conexión a datos.
@@ -67,13 +67,13 @@ puntuación = 50
                y los otros géneros de la película (pesos curados de 1 a 8)
 ```
 
-Luego ordena por puntuación descendente, año descendente y título ascendente, y entrega como máximo cinco resultados. La API adjunta razones que explican la coincidencia de género, estado de ánimo y afinidad, según corresponda. El puntaje es una escala interna de ordenamiento, no un porcentaje de probabilidad. La fórmula es determinista y sus criterios se pueden inspeccionar; no se presenta como aprendizaje automático entrenado.
+Luego ordena por puntuación descendente, año descendente y título ascendente, y entrega como máximo cinco resultados. Si TMDB aporta candidatas elegibles, reserva al menos un lugar para una de ellas. El ánimo de esas películas se estima por sus géneros. La API adjunta razones de coincidencia y afinidad. El puntaje es una escala interna de ordenamiento.
 
 ## Contrato de la API
 
 | Método y ruta | Uso | Respuesta principal |
 |---|---|---|
-| `GET /api/movies?genre=&search=&sort=` | Consultar el catálogo con filtros y orden opcionales; `sort` admite `title`, `year` o `duration`. | `{ "movies": [...] }` |
+| `GET /api/movies?genre=&search=&sort=&page=` | Consultar la colección local y, al buscar un título, paginar las coincidencias de TMDB. El orden se aplica a la página actual. | `{ "movies": [...], "hasMore": true, "tmdb": "available" }` |
 | `GET /api/movies/:id` | Consultar una película por identificador. | Objeto de película. |
 | `GET /api/genres` | Consultar las opciones de género. | `{ "genres": [{ "slug": "...", "name": "..." }] }` |
 | `GET /api/recommendations?genre=&mood=&maxDuration=` | Obtener hasta cinco recomendaciones; género requerido, las otras preferencias opcionales. | Preferencias y arreglo `recommendations` con película, puntuación y razones. |

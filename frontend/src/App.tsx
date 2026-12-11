@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowRight, Check, ChevronDown, Clapperboard, Clock3, Film, Menu, Search, Sparkles, X } from 'lucide-react'
 import { getGenres, getMovie, getMovies, getRecommendations } from './api'
-import type { Genre, Movie, Recommendation } from './api'
+import type { Genre, Movie, Recommendation, TmdbStatus } from './api'
 import { posterPaths } from './poster-paths'
 
 type SortOrder = 'title' | 'year' | 'duration'
@@ -32,7 +32,7 @@ function getArtworkTint(movie: Movie) {
 
 function Poster({ movie, large = false }: { movie: Movie; large?: boolean }) {
   const artworkGenre = movie.genres[0] || 'drama'
-  const posterPath = posterPaths[movie.artKey]
+  const posterPath = movie.posterPath ?? posterPaths[movie.artKey]
   const [imageKind, setImageKind] = useState<'poster' | 'genre' | 'none'>(posterPath ? 'poster' : 'genre')
   const isPoster = imageKind === 'poster'
   const artworkUrl = isPoster
@@ -65,14 +65,19 @@ function MovieCard({ movie, genres, onOpen, rank, score, reason }: { movie: Movi
         <span className="movie-card__open"><ArrowRight size={17} /></span>
       </div>
       <span className="movie-card__title">{movie.title}</span>
-      <span className="movie-card__meta">{movie.year}<span aria-hidden="true"> · </span>{movie.durationMinutes} min</span>
+      <span className="movie-card__meta">{[
+        movie.year, movie.durationMinutes === null ? null : `${movie.durationMinutes} min`,
+        movie.source === 'tmdb' ? 'TMDB' : null,
+      ].filter(Boolean).join(' · ')}</span>
       {scoreLabel ? <span className="movie-card__match">{scoreLabel}</span> : <span className="movie-card__genres">{movie.genres.slice(0, 2).map((genre) => getGenreName(genre, genres)).join(' · ')}</span>}
       {reason && <span className="movie-card__reason">{reason}</span>}
     </button>
   )
 }
 
-function MovieDialog({ movie, genres, loading, onClose }: { movie: Movie; genres: Genre[]; loading: boolean; onClose: () => void }) {
+function MovieDialog({ movie, genres, loading, error, onClose }: {
+  movie: Movie; genres: Genre[]; loading: boolean; error: string; onClose: () => void
+}) {
   const dialogRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -103,13 +108,14 @@ function MovieDialog({ movie, genres, loading, onClose }: { movie: Movie; genres
         <button className="dialog-close icon-button" onClick={onClose} aria-label="Cerrar detalles"><X size={19} /></button>
         <div className="movie-dialog__art"><Poster movie={movie} large /></div>
         <div className="movie-dialog__body">
-          <p className="eyebrow">PELÍCULA · {movie.year}</p>
+          <p className="eyebrow">{['Película', movie.year, movie.source === 'tmdb' ? 'TMDB' : null].filter(Boolean).join(' · ')}</p>
           <h2 id="dialog-title">{movie.title}</h2>
-          <div className="movie-dialog__facts"><span><Clock3 size={15} /> {movie.durationMinutes} min</span><span>{movie.genres.map((genre) => getGenreName(genre, genres)).join(' · ')}</span></div>
-          <p className="movie-dialog__overview">{movie.overview}</p>
+          <div className="movie-dialog__facts">{movie.durationMinutes !== null && <span><Clock3 size={15} /> {movie.durationMinutes} min</span>}<span>{movie.genres.map((genre) => getGenreName(genre, genres)).join(' · ')}</span></div>
+          {movie.overview && <p className="movie-dialog__overview">{movie.overview}</p>}
           {movie.director && <p className="movie-dialog__director"><span>Dirección</span>{movie.director}</p>}
           {movie.tags.length > 0 && <div className="tag-list" aria-label="Temas">{movie.tags.slice(0, 5).map((tag) => <span key={tag}>{tag}</span>)}</div>}
           {loading && <p className="dialog-loading" role="status">Cargando ficha completa…</p>}
+          {error && <p className="dialog-loading" role="status">{error}</p>}
           <button className="button button--quiet" onClick={onClose}>Volver a descubrir <ArrowRight size={16} /></button>
         </div>
       </div>
@@ -127,6 +133,10 @@ function App() {
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<SortOrder>('title')
+  const [pagination, setPagination] = useState({ key: '', page: 1 })
+  const [hasMore, setHasMore] = useState(false)
+  const [catalogTmdb, setCatalogTmdb] = useState<TmdbStatus>('disabled')
+  const [recommendationTmdb, setRecommendationTmdb] = useState<TmdbStatus>('disabled')
   const [loadingMovies, setLoadingMovies] = useState(true)
   const [loadingRecommendations, setLoadingRecommendations] = useState(true)
   const [genreError, setGenreError] = useState('')
@@ -135,9 +145,12 @@ function App() {
   const [retryKey, setRetryKey] = useState(0)
   const [activeMovie, setActiveMovie] = useState<Movie | null>(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
+  const [detailError, setDetailError] = useState('')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
   const detailRequestRef = useRef<AbortController | null>(null)
+  const searchKey = JSON.stringify([search, selectedGenre, sort])
+  const catalogPage = pagination.key === searchKey ? pagination.page : 1
 
   useEffect(() => () => detailRequestRef.current?.abort(), [])
 
@@ -158,8 +171,15 @@ function App() {
     const controller = new AbortController()
     setLoadingMovies(true)
     setMovies([])
-    getMovies({ genre: selectedGenre, search, sort, signal: controller.signal })
-      .then((result) => { setMovies(result); setCatalogError('') })
+    setHasMore(false)
+    getMovies({ genre: selectedGenre, search, sort, page: catalogPage, signal: controller.signal })
+      .then((result) => {
+        if (controller.signal.aborted) return
+        setMovies(result.movies)
+        setHasMore(result.hasMore)
+        setCatalogTmdb(result.tmdb)
+        setCatalogError('')
+      })
       .catch((error: Error) => {
         if (controller.signal.aborted) return
         setMovies([])
@@ -167,7 +187,7 @@ function App() {
       })
       .finally(() => { if (!controller.signal.aborted) setLoadingMovies(false) })
     return () => controller.abort()
-  }, [selectedGenre, search, sort, retryKey])
+  }, [selectedGenre, search, sort, catalogPage, retryKey])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -180,7 +200,12 @@ function App() {
     setLoadingRecommendations(true)
     setRecommendations([])
     getRecommendations({ genre: selectedGenre, mood: selectedMood, maxDuration: maxDuration || undefined, signal: controller.signal })
-      .then((result) => { setRecommendations(result); setRecommendationError('') })
+      .then((result) => {
+        if (controller.signal.aborted) return
+        setRecommendations(result.recommendations)
+        setRecommendationTmdb(result.tmdb)
+        setRecommendationError('')
+      })
       .catch((error: Error) => { if (!controller.signal.aborted) { setRecommendations([]); setRecommendationError(error.message || 'No se pudieron cargar las recomendaciones.') } })
       .finally(() => { if (!controller.signal.aborted) setLoadingRecommendations(false) })
     return () => controller.abort()
@@ -193,9 +218,10 @@ function App() {
     detailRequestRef.current = controller
     setActiveMovie(movie)
     setLoadingDetail(true)
+    setDetailError('')
     getMovie(movie.id, controller.signal)
       .then((detail) => { if (detailRequestRef.current === controller && !controller.signal.aborted) setActiveMovie(detail) })
-      .catch(() => undefined)
+      .catch((error: Error) => { if (!controller.signal.aborted) setDetailError(error.message) })
       .finally(() => { if (detailRequestRef.current === controller && !controller.signal.aborted) setLoadingDetail(false) })
   }, [])
   const closeMovie = useCallback(() => {
@@ -210,6 +236,10 @@ function App() {
   }
 
   const retryRequests = () => setRetryKey((current) => current + 1)
+  const changePage = (page: number) => {
+    setPagination({ key: searchKey, page })
+    document.getElementById('catalogo')?.scrollIntoView({ block: 'start' })
+  }
 
   return (
     <div className="app-shell">
@@ -269,6 +299,8 @@ function App() {
           </div>
 
           <div className="recommendations-block">
+            {selectedGenre && !loadingRecommendations && !recommendationError && recommendationTmdb === 'unavailable' &&
+              <p className="catalog-status" role="status">Parte del catálogo de TMDB no está disponible ahora.</p>}
             <div className="recommendations-heading"><h3>{selectedGenre ? `Recomendaciones de ${getGenreName(selectedGenre, genres)}${selectedMood ? ` · ${moods.find((mood) => mood.slug === selectedMood)?.label.toLowerCase()}` : ''}` : 'Tus recomendaciones'}</h3></div>
             {recommendationError ? <div className="api-error" role="alert"><span>No pudimos cargar esta selección: {recommendationError}</span><button onClick={retryRequests}>Reintentar <ArrowRight size={13} /></button></div> : !selectedGenre ? <div className="empty-inline">Elige un género para armar una recomendación a tu medida.</div> : loadingRecommendations && recommendations.length === 0 ? <div className="loading-row" role="status">Afinando la selección…</div> : recommendations.length > 0 ? <div className="movie-row movie-row--recommendations">{recommendations.slice(0, 5).map(({ movie, score, reasons }, index) => <MovieCard key={movie.id} movie={movie} genres={genres} onOpen={openMovie} rank={index} score={score} reason={reasons.slice(0, 2).join(' · ')} />)}</div> : <div className="empty-inline">No encontramos una recomendación con estos filtros. Prueba otro mood o género.</div>}
           </div>
@@ -278,7 +310,7 @@ function App() {
           <div className="catalog-inner page-width">
             <div className="catalog-topline"><span><Film size={15} /> {visibleMovies.length} PELÍCULAS</span></div>
             <div className="catalog-heading"><div><h2 id="catalog-title">El catálogo <em>completo.</em></h2></div><div className="catalog-tools">
-              <label className="search-box"><Search size={17} /><span className="sr-only">Buscar título, director o género</span><input ref={searchRef} type="search" placeholder="Buscar una película…" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} /><kbd>/</kbd></label>
+              <label className="search-box"><Search size={17} /><span className="sr-only">Buscar películas</span><input ref={searchRef} type="search" maxLength={120} placeholder="Buscar una película…" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} /><kbd>/</kbd></label>
               <label className="sort-select"><span className="sr-only">Ordenar películas</span><select value={sort} onChange={(event) => setSort(event.target.value as SortOrder)}><option value="title">Orden: A–Z</option><option value="year">Más recientes</option><option value="duration">Menor duración</option></select><ChevronDown size={14} /></label>
             </div></div>
             {genreError && <div className="api-error api-error--compact" role="alert"><span>No pudimos cargar los géneros: {genreError}</span><button onClick={retryRequests}>Reintentar <ArrowRight size={13} /></button></div>}
@@ -286,7 +318,16 @@ function App() {
               <div className="catalog-genres" role="group" aria-label="Filtrar catálogo por género"><button className={!selectedGenre ? 'active' : ''} aria-pressed={!selectedGenre} onClick={() => setSelectedGenre('')}>Todo</button>{genres.map((genre) => <button key={genre.slug} className={selectedGenre === genre.slug ? 'active' : ''} aria-pressed={selectedGenre === genre.slug} onClick={() => setSelectedGenre((current) => current === genre.slug ? '' : genre.slug)}>{genre.name}</button>)}</div>
               {selectedGenre && <button className="clear-filter" onClick={() => setSelectedGenre('')}>Quitar filtro <X size={13} /></button>}
             </div>
+            {search.trim() && !loadingMovies && !catalogError && catalogTmdb !== 'available' &&
+              <p className="catalog-status" role="status">{catalogTmdb === 'disabled'
+                ? 'Búsqueda local. Falta configurar el acceso a TMDB.'
+                : 'TMDB no está disponible. Mostramos los resultados locales.'}</p>}
             {catalogError ? <div className="api-error api-error--catalog" role="alert"><span className="api-error__icon"><Film size={17} /></span><div><strong>No pudimos conectar con el catálogo.</strong><p>{catalogError}</p><button onClick={retryRequests}>Reintentar solicitud <ArrowRight size={13} /></button></div></div> : loadingMovies && movies.length === 0 ? <div className="catalog-loading" role="status"><span className="spinner" /> Cargando el catálogo…</div> : visibleMovies.length > 0 ? <div className="movie-grid">{visibleMovies.map((movie) => <MovieCard key={movie.id} movie={movie} genres={genres} onOpen={openMovie} />)}</div> : <div className="empty-catalog"><span className="empty-catalog__icon"><Search size={21} /></span><h3>No encontramos esa película.</h3><p>Prueba con otro título o quita algún filtro.</p><button className="button button--quiet" onClick={() => { setSearchInput(''); setSelectedGenre('') }}>Limpiar búsqueda <ArrowRight size={15} /></button></div>}
+            {(catalogPage > 1 || hasMore) && <nav className="catalog-pagination" aria-label="Páginas del catálogo">
+              <button className="button button--glass" disabled={catalogPage === 1 || loadingMovies} onClick={() => changePage(catalogPage - 1)}>Anterior</button>
+              <span aria-live="polite">Página {catalogPage}</span>
+              <button className="button button--glass" disabled={!hasMore || loadingMovies} onClick={() => changePage(catalogPage + 1)}>Siguiente</button>
+            </nav>}
           </div>
         </section>
       </main>
@@ -294,10 +335,11 @@ function App() {
       <footer className="site-footer page-width">
         <a className="brand brand--footer" href="#inicio"><span className="brand__mark"><Clapperboard size={17} /></span><span>Cinéfilo<span className="brand__period">.</span></span></a>
         <a className="footer-credit" href="https://www.themoviedb.org/">
-          <span>Carátulas de</span><img src="/art/tmdb-logo.svg" alt="The Movie Database (TMDB)" width="100" />
+          <span>Datos y carátulas de</span><img src="/art/tmdb-logo.svg" alt="The Movie Database (TMDB)" width="100" />
         </a>
+        <small className="catalog-status">This product uses the TMDB API but is not endorsed or certified by TMDB.</small>
       </footer>
-      {activeMovie && <MovieDialog movie={activeMovie} genres={genres} loading={loadingDetail} onClose={closeMovie} />}
+      {activeMovie && <MovieDialog movie={activeMovie} genres={genres} loading={loadingDetail} error={detailError} onClose={closeMovie} />}
     </div>
   )
 }
