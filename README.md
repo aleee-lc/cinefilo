@@ -35,7 +35,7 @@ El [informe del proyecto](docs/Proyecto-integrador.md) incluye portada editable,
 
 ## Experiencia móvil
 
-La barra inferior lleva a **Inicio**, **Para ti** y **Catálogo**. Los controles respetan la preferencia de movimiento reducido. En un navegador compatible puedes elegir **Instalar** o **Añadir a pantalla de inicio** para abrir Cinéfilo en su propia ventana.
+La barra inferior flotante lleva a **Inicio**, **Para ti** y **Catálogo**, con espacio para el indicador de inicio del dispositivo. Los controles respetan la preferencia de movimiento reducido. En un navegador compatible puedes elegir **Instalar** o **Añadir a pantalla de inicio** para abrir Cinéfilo en su propia ventana.
 
 La instalación web está disponible en `localhost` o al servir la aplicación mediante HTTPS. El catálogo y las recomendaciones requieren conexión con el servidor. Si el navegador ya preparó la app y pierde la conexión, Cinéfilo muestra una pantalla de reintento.
 

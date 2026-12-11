@@ -117,7 +117,8 @@ async function verify() {
     const nav = mobile.getByRole('navigation', { name: 'Navegación móvil' });
     await nav.getByRole('link', { name: 'Inicio', exact: true }).waitFor();
     const box = await nav.boundingBox();
-    assert.ok(box && box.y > 700 && box.y + box.height <= 845, 'Barra de navegación al pie del viewport');
+    assert.ok(box && box.y > 700 && box.y + box.height <= 834 && box.x >= 10 && box.x + box.width <= 380,
+      'Barra flotante separada de los bordes');
     await nav.getByRole('link', { name: 'Para ti', exact: true }).click();
     await nav.locator('a[aria-current="location"]').filter({ hasText: 'Para ti' }).waitFor();
     await nav.getByRole('link', { name: 'Catálogo', exact: true }).click();
