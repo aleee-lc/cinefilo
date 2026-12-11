@@ -1,6 +1,6 @@
 import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
 import { optionalQueryString } from './http/query-param';
-import { parseAudience, parseLgbtFilter, parseReleasePeriod } from './movie-filters';
+import { parseAudience, parseLgbtFilter, parseReleasePeriod, parseSeason } from './movie-filters';
 import { RecommendationService } from './recommendation.service';
 
 @Controller('recommendations')
@@ -15,6 +15,7 @@ export class RecommendationsController {
     const lgbt = parseLgbtFilter(optionalQueryString(query.lgbt, 'lgbt'));
     const audience = parseAudience(optionalQueryString(query.audience, 'audience'));
     const period = parseReleasePeriod(optionalQueryString(query.period, 'period'));
+    const season = parseSeason(optionalQueryString(query.season, 'season'));
     const limitParam = optionalQueryString(query.limit, 'limit');
     if (!genre?.trim()) throw new BadRequestException('El parámetro genre es obligatorio.');
     if (maxDuration !== undefined && !/^\d+$/.test(maxDuration)) {
@@ -32,6 +33,7 @@ export class RecommendationsController {
       lgbt,
       audience,
       period,
+      season,
     });
   }
 }

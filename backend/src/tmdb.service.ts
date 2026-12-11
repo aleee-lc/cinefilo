@@ -1,10 +1,17 @@
 import { Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { Movie, MovieFilters, TmdbStatus, USCertification } from './movie.model';
-import { AUDIENCE_CERTIFICATIONS, matchesMovieFilters, periodDateBounds, US_CERTIFICATIONS } from './movie-filters';
+import { Movie, MovieFilters, Season, TmdbStatus, USCertification } from './movie.model';
+import { AUDIENCE_CERTIFICATIONS, matchesMovieFilters, periodDateBounds, SEASONS, US_CERTIFICATIONS } from './movie-filters';
 
 // Explicit representation keywords verified against TMDB.
 const LGBT_KEYWORDS = new Set([158718, 163037, 250606, 258533, 265587, 9833, 208798, 194530, 252909, 281282, 3183]);
 const QUEER_HORROR_KEYWORD = 265587;
+// Christmas / Christmas Eve; Halloween, witches, ghosts and supernatural horror.
+const SEASON_KEYWORDS: Record<Season, number[]> = {
+  christmas: [207317, 260365],
+  halloween: [3335, 232795, 9694, 616, 177901, 162846, 41411, 256183],
+};
+// Heartbreak, breakup, unrequited love and divorce.
+const HEARTBREAK_KEYWORDS = [34265, 14602, 353598, 10048, 15160];
 
 const GENRE_IDS = {
   action: 28, adventure: 12, animation: 16, comedy: 35, crime: 80, drama: 18,
@@ -32,6 +39,9 @@ const LOCAL_IDS = new Map<string, string>([
   ['tmdb-290098', 'the-handmaiden'], ['tmdb-308084', 'tangerine'], ['tmdb-597219', 'the-half-of-it'],
   ['tmdb-517987', 'rafiki'], ['tmdb-237791', 'the-way-he-looks'],
   ['tmdb-961323', 'nimona'], ['tmdb-877269', 'strange-world'],
+  ['tmdb-771', 'home-alone'], ['tmdb-9479', 'nightmare-before-christmas'],
+  ['tmdb-948', 'halloween-1978'], ['tmdb-520172', 'happiest-season'],
+  ['tmdb-38', 'eternal-sunshine'], ['tmdb-19913', '500-days-of-summer'], ['tmdb-492188', 'marriage-story'],
 ]);
 
 export function equivalentLocalId(id: string): string {
@@ -86,7 +96,7 @@ export class TmdbService {
         return (!genre || movie.genres.includes(genre)) && matchesMovieFilters(movie, { period: filters.period }) &&
           (query || !LOCAL_IDS.has(movie.id));
       });
-      const { movies, tmdb } = filters.lgbt || filters.audience
+      const { movies, tmdb } = filters.lgbt || filters.audience || filters.season
         ? await this.enrich(candidates)
         : { movies: candidates.map(toMovie), tmdb: 'available' as const };
       return {
@@ -99,27 +109,34 @@ export class TmdbService {
     }
   }
 
-  async discover(genre: string, maxDuration?: number, filters: MovieFilters = {}, limit = 5): Promise<{ movies: Movie[]; tmdb: TmdbStatus }> {
+  async discover(
+    genre: string, maxDuration?: number, filters: MovieFilters = {}, limit = 5, mood?: string,
+  ): Promise<{ movies: Movie[]; tmdb: TmdbStatus }> {
     const genreId = GENRE_IDS[genre as keyof typeof GENRE_IDS];
     if (!this.token) return { movies: [], tmdb: 'disabled' };
     if (!genreId) return { movies: [], tmdb: 'available' };
 
     try {
-      const params = this.discoveryParams(genre, filters);
+      const heartbreak = mood === 'heartbreak';
+      const params = this.discoveryParams(genre, filters, heartbreak);
       if (maxDuration !== undefined) params['with_runtime.lte'] = String(maxDuration);
       const { results } = await this.request<TmdbPage>('discover/movie', params);
+      const candidateLimit = filters.season && (filters.lgbt || heartbreak) ? 20 : Math.min(20, limit + 5);
       const candidates = results.filter((movie) =>
-        isPublicMovie(movie) && !LOCAL_IDS.has(`tmdb-${movie.id}`)).slice(0, Math.min(20, limit + 5));
-      const { movies, tmdb } = maxDuration !== undefined || filters.lgbt || filters.audience
+        isPublicMovie(movie) && !LOCAL_IDS.has(`tmdb-${movie.id}`)).slice(0, candidateLimit);
+      const { movies, tmdb } = maxDuration !== undefined || filters.lgbt || filters.audience || filters.season || heartbreak
         ? await this.enrich(candidates)
         : { movies: candidates.map(toMovie), tmdb: 'available' as const };
-      return { movies: movies.filter((movie) => matchesMovieFilters(movie, filters)), tmdb };
+      return {
+        movies: movies.filter((movie) => matchesMovieFilters(movie, filters) && (!heartbreak || movie.moods.includes('heartbreak'))),
+        tmdb,
+      };
     } catch {
       return { movies: [], tmdb: 'unavailable' };
     }
   }
 
-  private discoveryParams(genre: string | undefined, filters: MovieFilters): Record<string, string> {
+  private discoveryParams(genre: string | undefined, filters: MovieFilters, heartbreak = false): Record<string, string> {
     const bounds = periodDateBounds(filters.period);
     const today = new Date().toISOString().slice(0, 10);
     const params: Record<string, string> = {
@@ -130,7 +147,10 @@ export class TmdbService {
     };
     if (genre) params.with_genres = String(GENRE_IDS[genre as keyof typeof GENRE_IDS]);
     if (bounds.gte) params['primary_release_date.gte'] = bounds.gte;
-    if (filters.lgbt) params.with_keywords = [...LGBT_KEYWORDS].join('|');
+    // Discovery supports one OR group. Check every active condition after enriching results.
+    const keywords = filters.season ? SEASON_KEYWORDS[filters.season]
+      : heartbreak ? HEARTBREAK_KEYWORDS : filters.lgbt ? [...LGBT_KEYWORDS] : [];
+    if (keywords.length > 0) params.with_keywords = keywords.join('|');
     if (filters.audience) {
       params.certification_country = 'US';
       params.certification = AUDIENCE_CERTIFICATIONS[filters.audience].join('|');
@@ -216,6 +236,9 @@ function toMovie(movie: TmdbMovie): Movie {
   const genreIds = movie.genre_ids ?? movie.genres?.map((genre) => genre.id) ?? [];
   const genres = [...new Set(genreIds.flatMap((id) => GENRE_SLUGS.get(id) ?? []))];
   const moods = Object.keys(MOOD_GENRES).filter((mood) => MOOD_GENRES[mood].some((genre) => genres.includes(genre)));
+  const keywords = new Set(movie.keywords?.keywords?.map(({ id }) => id));
+  const seasons = SEASONS.filter((season) => SEASON_KEYWORDS[season].some((id) => keywords.has(id)));
+  if (HEARTBREAK_KEYWORDS.some((id) => keywords.has(id))) moods.push('heartbreak');
   const id = `tmdb-${movie.id}`;
   const year = Number(movie.release_date?.slice(0, 4));
   const lgbt = movie.keywords?.keywords?.some(({ id }) => LGBT_KEYWORDS.has(id));
@@ -234,6 +257,7 @@ function toMovie(movie: TmdbMovie): Movie {
     ...(lgbt ? { lgbt: true } : {}),
     ...(certification ? { certification, certificationCountry: 'US' } : {}),
     ...(imdbId && /^tt\d+$/.test(imdbId) ? { imdbId } : {}),
+    ...(seasons.length > 0 ? { seasons } : {}),
     genres, moods, tags,
   };
 }

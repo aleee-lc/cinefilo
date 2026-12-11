@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { GENRES, MOODS, MOOD_NAMES } from './catalog';
-import { matchesMovieFilters } from './movie-filters';
+import { matchesMovieFilters, SEASON_NAMES } from './movie-filters';
 import { Movie, Recommendation, RecommendationOptions, TmdbStatus } from './movie.model';
 import { MoviesService } from './movies.service';
 import { TmdbService } from './tmdb.service';
@@ -27,7 +27,8 @@ export function rankMovies(
     const hasGenre = movie.genres.includes(options.genre);
     const withinDuration = options.maxDuration === undefined ||
       (movie.durationMinutes !== null && movie.durationMinutes <= options.maxDuration);
-    return hasGenre && withinDuration && matchesMovieFilters(movie, options);
+    const matchesHeartbreak = options.mood !== 'heartbreak' || movie.moods.includes('heartbreak');
+    return hasGenre && withinDuration && matchesHeartbreak && matchesMovieFilters(movie, options);
   });
 
   return eligible
@@ -42,10 +43,15 @@ export function rankMovies(
       if (options.mood && movie.moods.includes(options.mood)) {
         score += 30;
         const moodName = MOOD_NAMES[options.mood as keyof typeof MOOD_NAMES];
-        reasons.push(movie.source === 'tmdb'
-          ? `Por sus géneros, podría encajar con un ánimo ${moodName}.`
-          : `Encaja con el ánimo ${moodName}.`);
+        if (options.mood === 'heartbreak') {
+          reasons.unshift('Explora el desamor, una ruptura o un amor no correspondido.');
+        } else {
+          reasons.push(movie.source === 'tmdb'
+            ? `Por sus géneros, podría encajar con un ánimo ${moodName}.`
+            : `Encaja con el ánimo ${moodName}.`);
+        }
       }
+      if (options.season) reasons.unshift(`Coincide con la temática de ${SEASON_NAMES[options.season]}.`);
 
       const weights = GENRE_AFFINITY[options.genre] ?? {};
       const companions = movie.genres
@@ -82,6 +88,7 @@ export class RecommendationService {
     mood: string | null;
     maxDuration: number | null;
     limit: 3 | 5 | 10;
+    season: RecommendationOptions['season'] | null;
     recommendations: Recommendation[];
     tmdb: TmdbStatus;
   }> {
@@ -99,11 +106,11 @@ export class RecommendationService {
       throw new BadRequestException('maxDuration debe ser un número entero entre 1 y 600.');
     }
 
-    const { lgbt, audience, period, limit = 5 } = options;
-    const movieFilters = { lgbt, audience, period };
+    const { lgbt, audience, period, season, limit = 5 } = options;
+    const movieFilters = { lgbt, audience, period, season };
     const [catalog, remote] = await Promise.all([
       this.movies.findAll({ genre, ...movieFilters }),
-      this.tmdb.discover(genre, maxDuration, movieFilters, limit),
+      this.tmdb.discover(genre, maxDuration, movieFilters, limit, mood),
     ]);
     const filters = { genre, mood, maxDuration, limit, ...movieFilters };
     const recommendations = rankMovies([...catalog, ...remote.movies], filters);
@@ -112,6 +119,6 @@ export class RecommendationService {
       const [discovery] = rankMovies(remote.movies, filters);
       if (discovery) recommendations[limit - 1] = discovery;
     }
-    return { genre, mood: mood ?? null, maxDuration: maxDuration ?? null, limit, recommendations, tmdb: remote.tmdb };
+    return { genre, mood: mood ?? null, maxDuration: maxDuration ?? null, season: season ?? null, limit, recommendations, tmdb: remote.tmdb };
   }
 }

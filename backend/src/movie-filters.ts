@@ -1,8 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
-import { Movie, Audience, ReleasePeriod, USCertification } from './movie.model';
+import { Movie, MovieFilters, Audience, ReleasePeriod, Season, USCertification } from './movie.model';
 
 export const AUDIENCES: readonly Audience[] = ['family', 'teen', 'adult'];
 export const RELEASE_PERIODS: readonly ReleasePeriod[] = ['pre2000', '2000s', '2010s', '2020plus'];
+export const SEASON_NAMES: Record<Season, string> = { christmas: 'Navidad', halloween: 'Spooky Season' };
+export const SEASONS = Object.keys(SEASON_NAMES) as Season[];
 export const US_CERTIFICATIONS: readonly USCertification[] = ['G', 'PG', 'PG-13', 'R', 'NC-17'];
 
 export const AUDIENCE_CERTIFICATIONS: Record<Audience, readonly USCertification[]> = {
@@ -32,6 +34,13 @@ export function parseReleasePeriod(value?: string): ReleasePeriod | undefined {
   throw new BadRequestException("El periodo debe ser 'pre2000', '2000s', '2010s' o '2020plus'.");
 }
 
+export function parseSeason(value?: string): Season | undefined {
+  if (value === undefined) return undefined;
+  const normalized = value.trim().toLowerCase();
+  if (Object.hasOwn(SEASON_NAMES, normalized)) return normalized as Season;
+  throw new BadRequestException("La temporada debe ser 'christmas' o 'halloween'.");
+}
+
 export function hasAudienceCertification(
   movie: Pick<Movie, 'certification' | 'certificationCountry'>,
   audience?: Audience,
@@ -53,14 +62,11 @@ export function isInReleasePeriod(year: number | null, period?: ReleasePeriod): 
   }
 }
 
-export function matchesMovieFilters(movie: Movie, filters: {
-  lgbt?: boolean;
-  audience?: Audience;
-  period?: ReleasePeriod;
-}): boolean {
+export function matchesMovieFilters(movie: Movie, filters: MovieFilters): boolean {
   return (!filters.lgbt || movie.lgbt === true)
     && hasAudienceCertification(movie, filters.audience)
-    && isInReleasePeriod(movie.year, filters.period);
+    && isInReleasePeriod(movie.year, filters.period)
+    && (!filters.season || movie.seasons?.includes(filters.season) === true);
 }
 
 export function periodDateBounds(period?: ReleasePeriod): { gte?: string; lte?: string } {

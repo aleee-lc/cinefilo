@@ -40,6 +40,19 @@ test('tie breaks by newer year and then title, with a default top-five limit', (
   ]);
 });
 
+test('season and heartbreak are independent criteria and explain matches', () => {
+  const christmas = { ...sampleMovies[0], seasons: ['christmas'] as const, moods: ['heartbreak'] };
+  const films: Movie[] = [
+    { ...christmas, seasons: [...christmas.seasons] },
+    { ...sampleMovies[1], seasons: ['christmas'] },
+    { ...sampleMovies[2], seasons: ['halloween'], moods: ['heartbreak'] },
+  ];
+  const result = rankMovies(films, { genre: 'comedy', season: 'christmas', mood: 'heartbreak' });
+  assert.deepEqual(result.map(({ movie }) => movie.id), [christmas.id]);
+  assert.match(result[0].reasons[0], /Navidad/);
+  assert.match(result[0].reasons[1], /desamor/);
+});
+
 function movie(
   id: string,
   title: string,

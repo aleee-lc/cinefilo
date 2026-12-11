@@ -52,20 +52,22 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           is_lgbt BOOLEAN NOT NULL DEFAULT FALSE,
           certification TEXT,
           certification_country TEXT,
-          poster_path TEXT
+          poster_path TEXT,
+          seasons TEXT[] NOT NULL DEFAULT '{}'
         )
       `);
       await client.query('ALTER TABLE movies ADD COLUMN IF NOT EXISTS is_lgbt BOOLEAN NOT NULL DEFAULT FALSE');
       await client.query('ALTER TABLE movies ADD COLUMN IF NOT EXISTS certification TEXT');
       await client.query('ALTER TABLE movies ADD COLUMN IF NOT EXISTS certification_country TEXT');
       await client.query('ALTER TABLE movies ADD COLUMN IF NOT EXISTS poster_path TEXT');
+      await client.query("ALTER TABLE movies ADD COLUMN IF NOT EXISTS seasons TEXT[] NOT NULL DEFAULT '{}'");
 
       for (const movie of SEED_MOVIES) {
         await client.query(
           `INSERT INTO movies (
              id, title, year, director, overview, duration_minutes, genres, moods, tags, art_key,
-             is_lgbt, certification, certification_country, poster_path
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+             is_lgbt, certification, certification_country, poster_path, seasons
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
            ON CONFLICT (id) DO UPDATE SET
              title = EXCLUDED.title,
              year = EXCLUDED.year,
@@ -79,7 +81,8 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
              is_lgbt = EXCLUDED.is_lgbt,
              certification = EXCLUDED.certification,
              certification_country = EXCLUDED.certification_country,
-             poster_path = EXCLUDED.poster_path`,
+             poster_path = EXCLUDED.poster_path,
+             seasons = EXCLUDED.seasons`,
           [
             movie.id,
             movie.title,
@@ -95,6 +98,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
             movie.certification ?? null,
             movie.certificationCountry ?? null,
             movie.posterPath ?? null,
+            movie.seasons ?? [],
           ],
         );
       }

@@ -15,8 +15,10 @@ export interface Movie {
   posterPath?: string;
   source?: 'tmdb';
   imdbId?: string;
+  seasons?: Season[];
 }
 
+export type Season = 'christmas' | 'halloween';
 export type USCertification = 'G' | 'PG' | 'PG-13' | 'R' | 'NC-17';
 export type Audience = 'family' | 'teen' | 'adult';
 export type ReleasePeriod = 'pre2000' | '2000s' | '2010s' | '2020plus';
@@ -25,6 +27,7 @@ export interface MovieFilters {
   lgbt?: boolean;
   audience?: Audience;
   period?: ReleasePeriod;
+  season?: Season;
 }
 
 export type TmdbStatus = 'disabled' | 'available' | 'unavailable';
@@ -40,12 +43,9 @@ export interface Recommendation {
   reasons: string[];
 }
 
-export interface RecommendationOptions {
+export interface RecommendationOptions extends MovieFilters {
   genre: string;
   mood?: string;
   maxDuration?: number;
   limit?: 3 | 5 | 10;
-  lgbt?: boolean;
-  audience?: Audience;
-  period?: ReleasePeriod;
 }

@@ -148,3 +148,25 @@ test('keeps local results when TMDB is not configured or rate limits requests', 
   assert.equal(recommendations.recommendations[0].movie.id, local.id);
   assert.equal(fetchMock.mock.callCount(), 1);
 });
+
+test('TMDB checks seasonal keywords and prioritizes actual breakup stories for heartbreak', async (t) => {
+  const tmdb = makeTmdb('test-token');
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    if (url.pathname.endsWith('search/movie') || url.pathname.endsWith('discover/movie')) {
+      if (url.pathname.endsWith('discover/movie')) {
+        assert.match(url.searchParams.get('with_keywords') ?? '', /(?:^|\|)34265(?:\||$)/);
+      }
+      return Response.json({ total_pages: 1, results: [remoteMovie, { ...remoteMovie, id: 900002 }] });
+    }
+    const id = Number(url.pathname.split('/').at(-1));
+    return Response.json({
+      ...remoteMovie, id, genre_ids: [12, 10749],
+      keywords: { keywords: id === remoteMovie.id ? [{ id: 207317 }, { id: 34265 }] : [] },
+    });
+  });
+  const catalogue = await tmdb.search('cine', undefined, 1, { season: 'christmas' });
+  assert.deepEqual(catalogue.movies.map(({ id, seasons }) => [id, seasons]), [['tmdb-900001', ['christmas']]]);
+  const recommendations = await tmdb.discover('romance', undefined, {}, 5, 'heartbreak');
+  assert.deepEqual(recommendations.movies.map(({ id }) => id), ['tmdb-900001']);
+  assert.ok(recommendations.movies[0].moods.includes('heartbreak'));
+});
