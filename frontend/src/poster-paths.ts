@@ -1,0 +1,27 @@
+// Rutas de carátulas de TMDB verificadas por título y año.
+export const posterPaths: Readonly<Partial<Record<string, string>>> = {
+  "the-dark-knight": "/qJ2tW6WMUDux911r6m7haRef0WH.jpg",
+  "mad-max-fury-road": "/8tZYtuWezp8JbcsvHYO0O46tFbo.jpg",
+  "mission-impossible-fallout": "/AkJQpZp9WoNdj7pLYSj1L0RcMMN.jpg",
+  "spider-man-into-the-spider-verse": "/iiZZdoQBEYBv6id8su7ImL0oCbD.jpg",
+  "toy-story": "/uXDfjJbdP4ijW5hWSBrPrlKpxab.jpg",
+  "spirited-away": "/39wmItIWsg5sZMyRUHLkWBcuVCM.jpg",
+  "groundhog-day": "/gCgt1WARPZaXnq523ySQEUKinCs.jpg",
+  "the-grand-budapest-hotel": "/eWdyYQreja6JGCzqHWXpWHDrrPo.jpg",
+  "the-godfather": "/eEslKSwcqmiNS6va24Pbxf2UKmJ.jpg",
+  "knives-out": "/pThyQovXQrw2m0s9x82twj48Jq4.jpg",
+  "the-shawshank-redemption": "/q6y0Go1tsGEsmtFryDOJo3dEmqu.jpg",
+  "pride-and-prejudice": "/sGjIvtVvTlWnia2zfJfHz81pZ9Q.jpg",
+  "little-women": "/yn5ihODtZ7ofn8pDYfxCmxh8AXI.jpg",
+  "la-la-land": "/uDO8zWDhfWwoFdKS4fzkUJt0Rf0.jpg",
+  "the-lord-of-the-rings-the-fellowship-of-the-ring": "/6oom5QYQ2yQTMJIbnvbkBL9cHo6.jpg",
+  "the-princess-bride": "/dvjqlp2sAhUeFjUOfQDgqwpphHj.jpg",
+  "pans-labyrinth": "/2VVhikIxoztAXEDQZLOdtBsu6vf.jpg",
+  "get-out": "/tFXcEccSQMf3lfhfXKSU9iRBpa3.jpg",
+  "a-quiet-place": "/nAU74GmpUk7t5iklEp3bufwDq4n.jpg",
+  "the-shining": "/b6ko0IKC8MdYBBPkkA1aBPLe2yz.jpg",
+  "arrival": "/x2FJsf1ElAgr63Y3PNPtJrcmpoe.jpg",
+  "the-matrix": "/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg",
+  "interstellar": "/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg",
+  "jurassic-park": "/oU7Oq2kFAAlGqbU4VoAE36g4hoI.jpg"
+}
