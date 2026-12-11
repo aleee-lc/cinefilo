@@ -1,6 +1,7 @@
 export type Genre = { slug: string; name: string }
 export type Audience = 'family' | 'teen' | 'adult'
 export type Period = 'pre2000' | '2000s' | '2010s' | '2020plus'
+export type Season = 'christmas' | 'halloween'
 export type RecommendationLimit = 3 | 5 | 10
 
 export type Movie = {
@@ -52,6 +53,7 @@ export async function getMovies(options: {
   lgbt?: boolean
   audience?: Audience
   period?: Period
+  season?: Season
   signal?: AbortSignal
 } = {}) {
   const params = new URLSearchParams()
@@ -62,6 +64,7 @@ export async function getMovies(options: {
   if (options.lgbt) params.set('lgbt', 'true')
   if (options.audience) params.set('audience', options.audience)
   if (options.period) params.set('period', options.period)
+  if (options.season) params.set('season', options.season)
   return request<{ movies: Movie[]; hasMore: boolean; tmdb: TmdbStatus }>(`/api/movies?${params}`, options.signal)
 }
 
@@ -76,6 +79,7 @@ export async function getRecommendations(options: {
   lgbt?: boolean
   audience?: Audience
   period?: Period
+  season?: Season
   limit?: RecommendationLimit
   signal?: AbortSignal
 } = {}) {
@@ -86,6 +90,7 @@ export async function getRecommendations(options: {
   if (options.lgbt) params.set('lgbt', 'true')
   if (options.audience) params.set('audience', options.audience)
   if (options.period) params.set('period', options.period)
+  if (options.season) params.set('season', options.season)
   if (options.limit) params.set('limit', String(options.limit))
   return request<{ recommendations: Recommendation[]; tmdb: TmdbStatus }>(`/api/recommendations?${params}`, options.signal)
 }

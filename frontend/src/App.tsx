@@ -1,20 +1,27 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { ArrowDown, ArrowRight, Check, ChevronDown, Clapperboard, Clock3, Film, House, Search, Sparkles, X } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { ArrowDown, ArrowRight, Check, ChevronDown, Clapperboard, Clock3, Film, HeartCrack, House, Search, Sparkles, X } from 'lucide-react'
 import { getGenres, getMovie, getMovies, getRecommendations } from './api'
-import type { Audience, Genre, Movie, Period, Recommendation, RecommendationLimit, TmdbStatus } from './api'
+import type { Audience, Genre, Movie, Period, Recommendation, RecommendationLimit, Season, TmdbStatus } from './api'
 import { posterPaths } from './poster-paths'
 
 type SortOrder = 'title' | 'year' | 'duration'
-type Mood = { slug: string; label: string; icon: string }
+type Mood = { slug: string; label: string; icon: ReactNode }
 
 const moods: Mood[] = [
   { slug: 'uplifting', label: 'Algo optimista', icon: '☀' },
   { slug: 'cozy', label: 'Plan tranqui', icon: '☕' },
   { slug: 'funny', label: 'Reír un rato', icon: '☺' },
   { slug: 'emotional', label: 'Sentirlo todo', icon: '♡' },
+  { slug: 'heartbreak', label: 'Corazón roto', icon: <HeartCrack size={17} /> },
   { slug: 'tense', label: 'Con suspenso', icon: '◉' },
   { slug: 'mind-bending', label: 'Que sorprenda', icon: '✳' },
   { slug: 'adventurous', label: 'De aventura', icon: '↗' },
+]
+
+const seasonOptions: { value: Season; label: string }[] = [
+  { value: 'christmas', label: 'Navidad' },
+  { value: 'halloween', label: 'Spooky season · Halloween' },
 ]
 
 const genreLabelOverrides: Record<string, string> = {
@@ -97,16 +104,18 @@ function LgbtFilter({ id, checked, onChange }: { id: string; checked: boolean; o
   )
 }
 
-function AdvancedFilters({ id, audience, period, onAudience, onPeriod }: {
+function AdvancedFilters({ id, audience, period, season, onAudience, onPeriod, onSeason }: {
   id: string
   audience: Audience | ''
   period: Period | ''
+  season: Season | ''
   onAudience: (audience: Audience | '') => void
   onPeriod: (period: Period | '') => void
+  onSeason: (season: Season | '') => void
 }) {
   return (
     <details className="advanced-filters">
-      <summary>Más filtros <span>Público y época</span><ChevronDown size={14} aria-hidden="true" /></summary>
+      <summary>Más filtros <span>Público, época y temporada</span><ChevronDown size={14} aria-hidden="true" /></summary>
       <div className="advanced-filters__panel">
         <label className="advanced-filter" htmlFor={`${id}-audience`}>
           <span>Público</span>
@@ -128,6 +137,13 @@ function AdvancedFilters({ id, audience, period, onAudience, onPeriod }: {
             <option value="2020plus">Desde 2020</option>
           </select>
         </label>
+        <label className="advanced-filter" htmlFor={`${id}-season`}>
+          <span>Temporada</span>
+          <select id={`${id}-season`} aria-label="Temporada" value={season} onChange={(event) => onSeason(event.target.value as Season | '')}>
+            <option value="">Cualquiera</option>
+            {seasonOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
       </div>
     </details>
   )
@@ -144,8 +160,8 @@ function ActiveFilterSummary({ filters, onReset }: { filters: string[]; onReset:
   )
 }
 
-function MovieDialog({ movie, genres, loading, error, onClose }: {
-  movie: Movie; genres: Genre[]; loading: boolean; error: string; onClose: () => void
+function MovieDialog({ movie, genres, reasons, loading, error, onClose }: {
+  movie: Movie; genres: Genre[]; reasons: string[]; loading: boolean; error: string; onClose: () => void
 }) {
   const dialogRef = useRef<HTMLDivElement>(null)
 
@@ -191,6 +207,12 @@ function MovieDialog({ movie, genres, loading, error, onClose }: {
             <span>{movie.genres.map((genre) => getGenreName(genre, genres)).join(' · ')}</span>
           </div>
           {movie.overview && <p className="movie-dialog__overview">{movie.overview}</p>}
+          {reasons.length > 0 && (
+            <section className="movie-dialog__reasons" aria-labelledby="dialog-reasons">
+              <h3 id="dialog-reasons">Por qué te la sugerimos</h3>
+              <ul>{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+            </section>
+          )}
           {movie.director && <p className="movie-dialog__director"><span>Dirección</span>{movie.director}</p>}
           {movie.tags.length > 0 && <div className="tag-list" aria-label="Temas">{movie.tags.slice(0, 5).map((tag) => <span key={tag}>{tag}</span>)}</div>}
           {loading && <p className="dialog-loading" role="status">Cargando ficha completa…</p>}
@@ -213,6 +235,7 @@ function App() {
   const [lgbtOnly, setLgbtOnly] = useState(false)
   const [audience, setAudience] = useState<Audience | ''>('')
   const [period, setPeriod] = useState<Period | ''>('')
+  const [season, setSeason] = useState<Season | ''>('')
   const [recommendationLimit, setRecommendationLimit] = useState<RecommendationLimit>(5)
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
@@ -228,18 +251,20 @@ function App() {
   const [recommendationError, setRecommendationError] = useState('')
   const [retryKey, setRetryKey] = useState(0)
   const [activeMovie, setActiveMovie] = useState<Movie | null>(null)
+  const [activeReasons, setActiveReasons] = useState<string[]>([])
   const [loadingDetail, setLoadingDetail] = useState(false)
   const [detailError, setDetailError] = useState('')
   const [activeSection, setActiveSection] = useState('inicio')
   const searchRef = useRef<HTMLInputElement>(null)
   const detailRequestRef = useRef<AbortController | null>(null)
-  const searchKey = JSON.stringify([search, selectedGenre, sort, lgbtOnly, audience, period])
+  const searchKey = JSON.stringify([search, selectedGenre, sort, lgbtOnly, audience, period, season])
   const catalogPage = pagination.key === searchKey ? pagination.page : 1
   const sharedPreferences = [
     selectedGenre ? `Género: ${getGenreName(selectedGenre, genres)}` : null,
     lgbtOnly ? 'Solo cine LGBT+' : null,
     audience ? `Público: ${{ family: 'Familiar', teen: 'Hasta adolescentes', adult: 'Clasificación alta' }[audience]}` : null,
     period ? `Época: ${{ pre2000: 'Antes de 2000', '2000s': '2000–2009', '2010s': '2010–2019', '2020plus': 'Desde 2020' }[period]}` : null,
+    season ? `Temporada: ${seasonOptions.find(({ value }) => value === season)?.label}` : null,
   ].filter((filter): filter is string => Boolean(filter))
   const activePreferences = [
     ...sharedPreferences,
@@ -260,6 +285,7 @@ function App() {
     setLgbtOnly(false)
     setAudience('')
     setPeriod('')
+    setSeason('')
     setSearchInput('')
     setSort('title')
     setPagination({ key: '', page: 1 })
@@ -299,7 +325,7 @@ function App() {
     setLoadingMovies(true)
     setMovies([])
     setHasMore(false)
-    getMovies({ genre: selectedGenre, search, sort, page: catalogPage, lgbt: lgbtOnly, audience: audience || undefined, period: period || undefined, signal: controller.signal })
+    getMovies({ genre: selectedGenre, search, sort, page: catalogPage, lgbt: lgbtOnly, audience: audience || undefined, period: period || undefined, season: season || undefined, signal: controller.signal })
       .then((result) => {
         if (controller.signal.aborted) return
         setMovies(result.movies)
@@ -314,7 +340,7 @@ function App() {
       })
       .finally(() => { if (!controller.signal.aborted) setLoadingMovies(false) })
     return () => controller.abort()
-  }, [selectedGenre, search, sort, catalogPage, lgbtOnly, audience, period, retryKey])
+  }, [selectedGenre, search, sort, catalogPage, lgbtOnly, audience, period, season, retryKey])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -326,7 +352,7 @@ function App() {
     }
     setLoadingRecommendations(true)
     setRecommendations([])
-    getRecommendations({ genre: selectedGenre, mood: selectedMood, maxDuration: maxDuration || undefined, lgbt: lgbtOnly, audience: audience || undefined, period: period || undefined, limit: recommendationLimit, signal: controller.signal })
+    getRecommendations({ genre: selectedGenre, mood: selectedMood, maxDuration: maxDuration || undefined, lgbt: lgbtOnly, audience: audience || undefined, period: period || undefined, season: season || undefined, limit: recommendationLimit, signal: controller.signal })
       .then((result) => {
         if (controller.signal.aborted) return
         setRecommendations(result.recommendations)
@@ -336,14 +362,15 @@ function App() {
       .catch((error: Error) => { if (!controller.signal.aborted) { setRecommendations([]); setRecommendationError(error.message || 'No se pudieron cargar las recomendaciones.') } })
       .finally(() => { if (!controller.signal.aborted) setLoadingRecommendations(false) })
     return () => controller.abort()
-  }, [selectedGenre, selectedMood, maxDuration, lgbtOnly, audience, period, recommendationLimit, retryKey])
+  }, [selectedGenre, selectedMood, maxDuration, lgbtOnly, audience, period, season, recommendationLimit, retryKey])
 
   const visibleMovies = movies
-  const openMovie = useCallback((movie: Movie) => {
+  const openMovie = useCallback((movie: Movie, reasons: string[] = []) => {
     detailRequestRef.current?.abort()
     const controller = new AbortController()
     detailRequestRef.current = controller
     setActiveMovie(movie)
+    setActiveReasons(reasons)
     setLoadingDetail(true)
     setDetailError('')
     getMovie(movie.id, controller.signal)
@@ -407,14 +434,13 @@ function App() {
           <div className="section-heading">
             <div><h2 id="mood-title">Solo dinos cómo <em>se siente.</em></h2></div>
           </div>
-          <div className="mood-grid" role="group" aria-label="Elige el mood para tu película">
+          <div className="mood-grid" role="group" aria-label="Elige el ánimo para tu película">
             {moods.map((mood) => <button key={mood.slug} className={`mood-chip${selectedMood === mood.slug ? ' mood-chip--selected' : ''}`} aria-pressed={selectedMood === mood.slug} onClick={() => setSelectedMood((current) => current === mood.slug ? '' : mood.slug)}><span className="mood-chip__icon" aria-hidden="true">{mood.icon}</span><span>{mood.label}</span>{selectedMood === mood.slug && <Check size={14} className="mood-chip__check" />}</button>)}
           </div>
           <div className="discovery-controls">
             <div className="genre-filter">
-              <span className="eyebrow">ELIGE UN GÉNERO PARA LA RECOMENDACIÓN</span>
+              <span className="filter-label">Género</span>
               <div className="genre-pills" role="group" aria-label="Filtrar por género">
-                <span className={`genre-pill genre-pill--placeholder${!selectedGenre ? ' genre-pill--selected' : ''}`} aria-current={!selectedGenre ? 'true' : undefined}>Sin elegir</span>
                 {genres.map((genre) => <button key={genre.slug} className={`genre-pill${selectedGenre === genre.slug ? ' genre-pill--selected' : ''}`} aria-pressed={selectedGenre === genre.slug} onClick={() => setSelectedGenre((current) => current === genre.slug ? '' : genre.slug)}>{genre.name}</button>)}
               </div>
               <LgbtFilter id="recommender-lgbt-filter" checked={lgbtOnly} onChange={setLgbtOnly} />
@@ -424,14 +450,14 @@ function App() {
                 <label className="recommender-select" htmlFor="duration-select"><span className="eyebrow">Duración máxima</span>
                   <span className="select-wrap"><Clock3 size={15} /><select id="duration-select" value={maxDuration} onChange={(event) => setMaxDuration(Number(event.target.value))}><option value={0}>Sin límite</option><option value={90}>Hasta 90 min</option><option value={120}>Hasta 2 horas</option><option value={150}>Hasta 2½ horas</option></select><ChevronDown size={14} /></span>
                 </label>
-                <label className="recommender-select" htmlFor="recommendation-limit"><span className="eyebrow">Cantidad de recomendaciones</span>
+                <label className="recommender-select" htmlFor="recommendation-limit"><span className="eyebrow">Cantidad</span>
                   <span className="select-wrap"><Sparkles size={15} /><select id="recommendation-limit" aria-label="Cantidad de recomendaciones" value={recommendationLimit} onChange={(event) => setRecommendationLimit(Number(event.target.value) as RecommendationLimit)}><option value={3}>3 · selección breve</option><option value={5}>5 · equilibrada</option><option value={10}>10 · más opciones</option></select><ChevronDown size={14} /></span>
                 </label>
               </div>
             </div>
           </div>
           <div className="preference-panel-row">
-            <AdvancedFilters id="recommender" audience={audience} period={period} onAudience={setAudience} onPeriod={setPeriod} />
+            <AdvancedFilters id="recommender" audience={audience} period={period} season={season} onAudience={setAudience} onPeriod={setPeriod} onSeason={setSeason} />
             <ActiveFilterSummary filters={activePreferences} onReset={resetFilters} />
           </div>
 
@@ -441,7 +467,7 @@ function App() {
             <div className="recommendations-heading"><h3>{selectedGenre ? `Recomendaciones de ${getGenreName(selectedGenre, genres)}${selectedMood ? ` · ${moods.find((mood) => mood.slug === selectedMood)?.label.toLowerCase()}` : ''}` : 'Tus recomendaciones'}</h3></div>
             {recommendationError ? <div className="api-error" role="alert"><span>No pudimos cargar esta selección: {recommendationError}</span><button onClick={retryRequests}>Reintentar <ArrowRight size={13} /></button></div> : !selectedGenre ? <div className="empty-inline">Elige un género para armar una recomendación a tu medida.</div> : loadingRecommendations && recommendations.length === 0 ? <div className="loading-row" role="status">Afinando la selección…</div> : recommendations.length > 0 ? <>
               {recommendations.length < recommendationLimit && <p className="recommendation-count" role="status">Encontramos {recommendations.length} {recommendations.length === 1 ? 'recomendación' : 'recomendaciones'} que coinciden.</p>}
-              <div className="movie-row movie-row--recommendations" role="region" aria-label="Recomendaciones" tabIndex={0}>{recommendations.map(({ movie, score, reasons }, index) => <MovieCard key={movie.id} movie={movie} genres={genres} onOpen={openMovie} rank={index} score={score} reason={reasons.slice(0, 2).join(' · ')} />)}</div>
+              <div className="movie-row movie-row--recommendations" role="region" aria-label="Recomendaciones" tabIndex={0}>{recommendations.map(({ movie, score, reasons }, index) => <MovieCard key={movie.id} movie={movie} genres={genres} onOpen={() => openMovie(movie, reasons)} rank={index} score={score} reason={reasons.slice(0, 2).join(' · ')} />)}</div>
             </> : <div className="empty-inline">No encontramos una recomendación con estos filtros. Prueba otro mood o género.</div>}
           </div>
         </section>
@@ -462,10 +488,10 @@ function App() {
               </div>
             </div>
             <div className="catalog-preference-panel">
-              <AdvancedFilters id="catalog" audience={audience} period={period} onAudience={setAudience} onPeriod={setPeriod} />
+              <AdvancedFilters id="catalog" audience={audience} period={period} season={season} onAudience={setAudience} onPeriod={setPeriod} onSeason={setSeason} />
               <ActiveFilterSummary filters={catalogFilters} onReset={resetFilters} />
             </div>
-            {(search.trim() || selectedGenre || lgbtOnly || audience || period) && !loadingMovies && !catalogError && catalogTmdb !== 'available' &&
+            {(search.trim() || selectedGenre || lgbtOnly || audience || period || season) && !loadingMovies && !catalogError && catalogTmdb !== 'available' &&
               <p className="catalog-status" role="status">{catalogTmdb === 'disabled'
                 ? 'Búsqueda local. Falta configurar el acceso a TMDB.'
                 : 'TMDB no está disponible. Mostramos los resultados locales.'}</p>}
@@ -491,7 +517,7 @@ function App() {
         <a className={`mobile-tabs__link${activeSection === 'para-ti' ? ' is-active' : ''}`} href="#para-ti" aria-current={activeSection === 'para-ti' ? 'location' : undefined} onClick={() => setActiveSection('para-ti')}><Sparkles size={18} /><span>Para ti</span></a>
         <a className={`mobile-tabs__link${activeSection === 'catalogo' ? ' is-active' : ''}`} href="#catalogo" aria-current={activeSection === 'catalogo' ? 'location' : undefined} onClick={() => setActiveSection('catalogo')}><Film size={19} /><span>Catálogo</span></a>
       </nav>
-      {activeMovie && <MovieDialog movie={activeMovie} genres={genres} loading={loadingDetail} error={detailError} onClose={closeMovie} />}
+      {activeMovie && <MovieDialog movie={activeMovie} genres={genres} reasons={activeReasons} loading={loadingDetail} error={detailError} onClose={closeMovie} />}
     </div>
   )
 }
