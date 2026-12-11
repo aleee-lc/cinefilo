@@ -48,7 +48,7 @@ function Poster({ movie, large = false }: { movie: Movie; large?: boolean }) {
       {!isPoster && <>
         <div className="poster__shade" />
         <div className="poster__grain" />
-        <div className="poster__copy"><strong>{movie.title}</strong></div>
+        {large && <div className="poster__copy"><strong>{movie.title}</strong></div>}
         <span className="poster__edge" />
       </>}
     </div>
@@ -59,25 +59,27 @@ function MovieCard({ movie, genres, onOpen, rank, score, reason }: { movie: Movi
   const id = useId()
   const scoreLabel = score === undefined ? undefined : `Puntaje ${Math.round(score)}`
   return (
-    <button className="movie-card" onClick={() => onOpen(movie)} aria-labelledby={`${id}-action ${id}-title`} aria-describedby={`${id}-facts`}>
-      <span id={`${id}-action`} className="sr-only">Ver detalles de</span>
-      <div className="movie-card__art-wrap" aria-hidden="true">
-        {rank !== undefined && <span className="movie-card__rank">{String(rank + 1).padStart(2, '0')}</span>}
-        <Poster movie={movie} />
-        <span className="movie-card__open"><ArrowRight size={17} /></span>
+    <div className="movie-tile">
+      {rank !== undefined && <span className="movie-card__rank" aria-hidden="true">{String(rank + 1).padStart(2, '0')}</span>}
+      <button className="movie-card" onClick={() => onOpen(movie)} aria-labelledby={`${id}-action ${id}-title`} aria-describedby={`${id}-facts`}>
+        <span id={`${id}-action`} className="sr-only">Ver detalles de</span>
+        <div className="movie-card__art-wrap" aria-hidden="true">
+          <Poster movie={movie} />
+          <span className="movie-card__open"><ArrowRight size={17} /></span>
+        </div>
+        <span id={`${id}-title`} className="movie-card__title">{movie.title}</span>
+      </button>
+      <div id={`${id}-facts`}>
+        <span className="movie-card__meta">{[
+          movie.year, movie.durationMinutes === null ? null : `${movie.durationMinutes} min`,
+          movie.source === 'tmdb' ? 'TMDB' : null,
+          movie.certification ? `${movie.certification} · EE. UU.` : null,
+        ].filter(Boolean).join(' · ')}</span>
+        {scoreLabel ? <span className="movie-card__match">{scoreLabel}</span> : <span className="movie-card__genres">{movie.genres.slice(0, 2).map((genre) => getGenreName(genre, genres)).join(' · ')}</span>}
+        {reason && <span className="movie-card__reason">{reason}</span>}
+        {movie.lgbt && <span className="movie-card__community">LGBT+ verificado</span>}
       </div>
-      <span id={`${id}-title`} className="movie-card__title">{movie.title}</span>
-      <span id={`${id}-facts`} aria-hidden="true">
-      <span className="movie-card__meta">{[
-        movie.year, movie.durationMinutes === null ? null : `${movie.durationMinutes} min`,
-        movie.source === 'tmdb' ? 'TMDB' : null,
-        movie.certification ? `${movie.certification} · EE. UU.` : null,
-      ].filter(Boolean).join(' · ')}</span>
-      {scoreLabel ? <span className="movie-card__match">{scoreLabel}</span> : <span className="movie-card__genres">{movie.genres.slice(0, 2).map((genre) => getGenreName(genre, genres)).join(' · ')}</span>}
-      {reason && <span className="movie-card__reason">{reason}</span>}
-      {movie.lgbt && <span className="movie-card__community">LGBT+ verificado</span>}
-      </span>
-    </button>
+    </div>
   )
 }
 
@@ -149,6 +151,7 @@ function MovieDialog({ movie, genres, loading, error, onClose }: {
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow
+    const previousFocus = document.activeElement
     document.body.style.overflow = 'hidden'
     dialogRef.current?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
@@ -158,7 +161,10 @@ function MovieDialog({ movie, genres, loading, error, onClose }: {
         if (!focusable.length) return
         const first = focusable[0]
         const last = focusable[focusable.length - 1]
-        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
+          event.preventDefault()
+          last.focus()
+        }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
       }
     }
@@ -166,6 +172,7 @@ function MovieDialog({ movie, genres, loading, error, onClose }: {
     return () => {
       document.body.style.overflow = previousOverflow
       document.removeEventListener('keydown', onKeyDown)
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true })
     }
   }, [onClose])
 
@@ -178,7 +185,11 @@ function MovieDialog({ movie, genres, loading, error, onClose }: {
           <p className="eyebrow">{['Película', movie.year, movie.source === 'tmdb' ? 'TMDB' : null].filter(Boolean).join(' · ')}</p>
           <h2 id="dialog-title">{movie.title}</h2>
           {movie.lgbt && <span className="lgbt-detail-badge"><Sparkles size={13} /> Cine LGBT+ verificado</span>}
-          <div className="movie-dialog__facts">{movie.durationMinutes !== null && <span><Clock3 size={15} /> {movie.durationMinutes} min</span>}<span>{movie.genres.map((genre) => getGenreName(genre, genres)).join(' · ')}</span></div>
+          <div className="movie-dialog__facts">
+            {movie.durationMinutes !== null && <span><Clock3 size={15} /> {movie.durationMinutes} min</span>}
+            {movie.certification && <span>Clasificación {movie.certification} · EE. UU.</span>}
+            <span>{movie.genres.map((genre) => getGenreName(genre, genres)).join(' · ')}</span>
+          </div>
           {movie.overview && <p className="movie-dialog__overview">{movie.overview}</p>}
           {movie.director && <p className="movie-dialog__director"><span>Dirección</span>{movie.director}</p>}
           {movie.tags.length > 0 && <div className="tag-list" aria-label="Temas">{movie.tags.slice(0, 5).map((tag) => <span key={tag}>{tag}</span>)}</div>}
@@ -348,7 +359,7 @@ function App() {
   }, [])
 
   const jumpToRecommendations = () => {
-    document.getElementById('para-ti')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    document.getElementById('para-ti')?.scrollIntoView({ block: 'start' })
   }
 
   const retryRequests = () => setRetryKey((current) => current + 1)
@@ -371,7 +382,7 @@ function App() {
           <a href="#catalogo">Catálogo</a>
         </nav>
         <div className="header-actions">
-          <button className="header-search" aria-label="Buscar películas" onClick={() => { searchRef.current?.focus(); document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' }) }}><Search size={18} /></button>
+          <button className="header-search" aria-label="Buscar películas" onClick={() => { searchRef.current?.focus({ preventScroll: true }); document.getElementById('catalogo')?.scrollIntoView({ block: 'start' }) }}><Search size={18} /></button>
           <a className="header-cta" href="#para-ti">Encontrar película <ArrowRight size={15} /></a>
         </div>
       </header>
