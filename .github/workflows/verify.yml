@@ -10,8 +10,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -26,10 +28,11 @@ jobs:
         env:
           CINEFILO_BROWSER: chrome
           CINEFILO_PLAYWRIGHT: ${{ runner.temp }}/cinefilo-browser/node_modules/playwright
+          CINEFILO_AXE: ${{ runner.temp }}/cinefilo-browser/node_modules/axe-core/axe.min.js
         run: |
-          npm install --prefix "$RUNNER_TEMP/cinefilo-browser" --no-audit --no-fund playwright@1.62.1
+          npm install --prefix "$RUNNER_TEMP/cinefilo-browser" --no-audit --no-fund playwright@1.62.1 axe-core@4.14.1
           node scripts/browser-check.cjs http://127.0.0.1:8080 "$RUNNER_TEMP/cinefilo-evidencias"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: capturas-cinefilo
           path: ${{ runner.temp }}/cinefilo-evidencias/*.png
