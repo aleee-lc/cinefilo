@@ -1,5 +1,10 @@
 import { Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { Movie, TmdbStatus } from './movie.model';
+import { Movie, MovieFilters, TmdbStatus, USCertification } from './movie.model';
+import { AUDIENCE_CERTIFICATIONS, matchesMovieFilters, periodDateBounds, US_CERTIFICATIONS } from './movie-filters';
+
+// Explicit representation keywords verified against TMDB.
+const LGBT_KEYWORDS = new Set([158718, 163037, 250606, 258533, 265587, 9833, 208798, 194530, 252909, 281282, 3183]);
+const QUEER_HORROR_KEYWORD = 265587;
 
 const GENRE_IDS = {
   action: 28, adventure: 12, animation: 16, comedy: 35, crime: 80, drama: 18,
@@ -23,6 +28,10 @@ const LOCAL_IDS = new Map<string, string>([
   ['tmdb-1417', 'pans-labyrinth'], ['tmdb-419430', 'get-out'], ['tmdb-447332', 'a-quiet-place'],
   ['tmdb-694', 'the-shining'], ['tmdb-329865', 'arrival'], ['tmdb-603', 'the-matrix'],
   ['tmdb-157336', 'interstellar'], ['tmdb-329', 'jurassic-park'],
+  ['tmdb-234200', 'pride'], ['tmdb-258480', 'carol'], ['tmdb-376867', 'moonlight'],
+  ['tmdb-290098', 'the-handmaiden'], ['tmdb-308084', 'tangerine'], ['tmdb-597219', 'the-half-of-it'],
+  ['tmdb-517987', 'rafiki'], ['tmdb-237791', 'the-way-he-looks'],
+  ['tmdb-961323', 'nimona'], ['tmdb-877269', 'strange-world'],
 ]);
 
 export function equivalentLocalId(id: string): string {
@@ -41,6 +50,9 @@ interface TmdbMovie {
   genres?: { id: number }[];
   runtime?: number | null;
   credits?: { crew?: { job: string; name: string }[] };
+  external_ids?: { imdb_id?: string | null };
+  keywords?: { keywords?: { id: number }[] };
+  release_dates?: { results?: { iso_3166_1: string; release_dates: { type: number; certification: string }[] }[] };
 }
 
 interface TmdbPage {
@@ -61,48 +73,72 @@ export class TmdbService {
   private readonly cache = new Map<string, { expiresAt: number; response: Promise<unknown> }>();
   private retryAfter = 0;
 
-  async search(query: string, genre: string | undefined, page: number) {
+  async search(query: string, genre: string | undefined, page: number, filters: MovieFilters = {}) {
     const empty = { movies: [] as Movie[], hasMore: false };
     if (!this.token) return { ...empty, tmdb: 'disabled' as const };
-    if (!query) return { ...empty, tmdb: 'available' as const };
+    if (!query && !genre && !filters.lgbt && !filters.audience && !filters.period) {
+      return { ...empty, tmdb: 'available' as const };
+    }
 
     try {
-      const response = await this.request<TmdbPage>('search/movie', {
-        query, page: String(page), include_adult: 'false',
+      const response = query
+        ? await this.request<TmdbPage>('search/movie', { query, page: String(page), include_adult: 'false' })
+        : await this.request<TmdbPage>('discover/movie', { ...this.discoveryParams(genre, filters), page: String(page) });
+      const candidates = response.results.filter(isPublicMovie).filter((candidate) => {
+        const movie = toMovie(candidate);
+        return (!genre || movie.genres.includes(genre)) && matchesMovieFilters(movie, { period: filters.period }) &&
+          (query || !LOCAL_IDS.has(movie.id));
       });
-      const movies = response.results.filter(isPublicMovie).map(toMovie)
-        .filter((movie) => !genre || movie.genres.includes(genre));
-      return { movies, hasMore: page < Math.min(response.total_pages, 500), tmdb: 'available' as const };
+      const { movies, tmdb } = filters.lgbt || filters.audience
+        ? await this.enrich(candidates)
+        : { movies: candidates.map(toMovie), tmdb: 'available' as const };
+      return {
+        movies: movies.filter((movie) => matchesMovieFilters(movie, filters)),
+        hasMore: page < Math.min(response.total_pages, 500),
+        tmdb,
+      };
     } catch {
       return { ...empty, tmdb: 'unavailable' as const };
     }
   }
 
-  async discover(genre: string, maxDuration?: number): Promise<{ movies: Movie[]; tmdb: TmdbStatus }> {
+  async discover(genre: string, maxDuration?: number, filters: MovieFilters = {}, limit = 5): Promise<{ movies: Movie[]; tmdb: TmdbStatus }> {
     const genreId = GENRE_IDS[genre as keyof typeof GENRE_IDS];
     if (!this.token) return { movies: [], tmdb: 'disabled' };
     if (!genreId) return { movies: [], tmdb: 'available' };
 
     try {
-      const params: Record<string, string> = {
-        with_genres: String(genreId),
-        include_adult: 'false',
-        include_video: 'false',
-        sort_by: 'popularity.desc',
-      };
+      const params = this.discoveryParams(genre, filters);
       if (maxDuration !== undefined) params['with_runtime.lte'] = String(maxDuration);
       const { results } = await this.request<TmdbPage>('discover/movie', params);
-      const candidates = results.filter((movie) => isPublicMovie(movie) && !LOCAL_IDS.has(`tmdb-${movie.id}`)).slice(0, 8);
-      if (maxDuration === undefined) {
-        return { movies: candidates.map(toMovie), tmdb: 'available' };
-      }
-      // Discover has a runtime filter, but its results omit the actual duration.
-      const details = await Promise.allSettled(candidates.map((movie) => this.getDetails(movie.id)));
-      const movies = details.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
-      return { movies, tmdb: details.some((result) => result.status === 'rejected') ? 'unavailable' : 'available' };
+      const candidates = results.filter((movie) =>
+        isPublicMovie(movie) && !LOCAL_IDS.has(`tmdb-${movie.id}`)).slice(0, Math.min(20, limit + 5));
+      const { movies, tmdb } = maxDuration !== undefined || filters.lgbt || filters.audience
+        ? await this.enrich(candidates)
+        : { movies: candidates.map(toMovie), tmdb: 'available' as const };
+      return { movies: movies.filter((movie) => matchesMovieFilters(movie, filters)), tmdb };
     } catch {
       return { movies: [], tmdb: 'unavailable' };
     }
+  }
+
+  private discoveryParams(genre: string | undefined, filters: MovieFilters): Record<string, string> {
+    const bounds = periodDateBounds(filters.period);
+    const today = new Date().toISOString().slice(0, 10);
+    const params: Record<string, string> = {
+      include_adult: 'false',
+      include_video: 'false',
+      sort_by: 'popularity.desc',
+      'primary_release_date.lte': bounds.lte && bounds.lte < today ? bounds.lte : today,
+    };
+    if (genre) params.with_genres = String(GENRE_IDS[genre as keyof typeof GENRE_IDS]);
+    if (bounds.gte) params['primary_release_date.gte'] = bounds.gte;
+    if (filters.lgbt) params.with_keywords = [...LGBT_KEYWORDS].join('|');
+    if (filters.audience) {
+      params.certification_country = 'US';
+      params.certification = AUDIENCE_CERTIFICATIONS[filters.audience].join('|');
+    }
+    return params;
   }
 
   async findById(id: number): Promise<Movie> {
@@ -118,9 +154,23 @@ export class TmdbService {
   }
 
   private async getDetails(id: number): Promise<Movie> {
-    const movie = await this.request<TmdbMovie>(`movie/${id}`, { append_to_response: 'credits' });
+    const movie = await this.request<TmdbMovie>(`movie/${id}`, { append_to_response: 'credits,keywords,release_dates,external_ids' });
     if (!isPublicMovie(movie)) throw new NotFoundException();
     return toMovie(movie);
+  }
+
+  private async enrich(candidates: TmdbMovie[]): Promise<{ movies: Movie[]; tmdb: TmdbStatus }> {
+    const movies: Movie[] = [];
+    let tmdb: TmdbStatus = 'available';
+    for (let offset = 0; offset < candidates.length; offset += 5) {
+      const batch = await Promise.allSettled(candidates.slice(offset, offset + 5).map(({ id }) => this.getDetails(id)));
+      for (const result of batch) {
+        if (result.status === 'fulfilled') movies.push(result.value);
+        else tmdb = 'unavailable';
+      }
+      if (Date.now() < this.retryAfter || batch.every((result) => result.status === 'rejected')) break;
+    }
+    return { movies, tmdb };
   }
 
   private request<T>(path: string, params: Record<string, string>): Promise<T> {
@@ -171,6 +221,10 @@ function toMovie(movie: TmdbMovie): Movie {
   const moods = Object.keys(MOOD_GENRES).filter((mood) => MOOD_GENRES[mood].some((genre) => genres.includes(genre)));
   const id = `tmdb-${movie.id}`;
   const year = Number(movie.release_date?.slice(0, 4));
+  const lgbt = movie.keywords?.keywords?.some(({ id }) => LGBT_KEYWORDS.has(id));
+  const tags = movie.keywords?.keywords?.some(({ id }) => id === QUEER_HORROR_KEYWORD) ? ['Terror queer'] : [];
+  const imdbId = movie.external_ids?.imdb_id;
+  const certification = usCertification(movie);
   return {
     id, artKey: id, source: 'tmdb',
     title: movie.title || movie.original_title || '',
@@ -180,6 +234,17 @@ function toMovie(movie: TmdbMovie): Movie {
     durationMinutes: typeof movie.runtime === 'number' && movie.runtime > 0 ? movie.runtime : null,
     ...(movie.poster_path && /^\/[\w-]+\.(?:jpg|png|webp)$/i.test(movie.poster_path)
       ? { posterPath: movie.poster_path } : {}),
-    genres, moods, tags: [],
+    ...(lgbt ? { lgbt: true } : {}),
+    ...(certification ? { certification, certificationCountry: 'US' } : {}),
+    ...(imdbId && /^tt\d+$/.test(imdbId) ? { imdbId } : {}),
+    genres, moods, tags,
   };
+}
+
+function usCertification(movie: TmdbMovie): USCertification | undefined {
+  const releaseDates = movie.release_dates?.results?.find(({ iso_3166_1 }) => iso_3166_1 === 'US')?.release_dates ?? [];
+  const ratings = releaseDates.filter(({ certification }) => US_CERTIFICATIONS.includes(certification as USCertification));
+  const theatrical = ratings.filter(({ type }) => type === 3);
+  const eligible = theatrical.length ? theatrical : ratings;
+  return [...US_CERTIFICATIONS].reverse().find((rating) => eligible.some(({ certification }) => certification === rating));
 }

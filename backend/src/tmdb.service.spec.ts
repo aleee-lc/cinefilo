@@ -68,7 +68,7 @@ test('includes an eligible TMDB recommendation and verifies actual runtime when 
       assert.equal(url.searchParams.get('with_runtime.lte'), '100');
       return Response.json({ results: [remoteMovie, { ...remoteMovie, id: 900002 }] });
     }
-    assert.equal(url.searchParams.get('append_to_response'), 'credits');
+    assert.equal(url.searchParams.get('append_to_response'), 'credits,keywords,release_dates,external_ids');
     const id = Number(url.pathname.split('/').at(-1));
     return Response.json({
       ...remoteMovie, id, runtime: id === 900001 ? 92 : 130,
@@ -89,6 +89,35 @@ test('includes an eligible TMDB recommendation and verifies actual runtime when 
   const detail = await movies.findById('tmdb-900001');
   assert.equal(detail.director, 'Dirección de prueba');
   assert.equal(fetchMock.mock.callCount(), 3);
+});
+
+test('TMDB admits only verified LGBT+ titles with an eligible US certification and release period', async (t) => {
+  const tmdb = makeTmdb('test-token');
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    if (url.pathname === '/3/discover/movie' || url.pathname === '/3/search/movie') {
+      if (url.pathname.endsWith('discover/movie')) {
+        assert.ok(url.searchParams.get('with_keywords')?.split('|').includes('158718'));
+        assert.equal(url.searchParams.get('certification_country'), 'US');
+        assert.equal(url.searchParams.get('primary_release_date.gte'), '2020-01-01');
+      }
+      return Response.json({ total_pages: 1, results: [remoteMovie, { ...remoteMovie, id: 900002 }, { ...remoteMovie, id: 900003 }] });
+    }
+    const id = Number(url.pathname.split('/').at(-1));
+    return Response.json({
+      ...remoteMovie, id, runtime: 95,
+      keywords: { keywords: id === 900002 ? [] : [{ id: 158718 }] },
+      release_dates: { results: [
+        { iso_3166_1: 'MX', release_dates: [{ type: 3, certification: 'A' }] },
+        { iso_3166_1: 'US', release_dates: [{ type: 3, certification: id === 900003 ? 'R' : 'PG' }] },
+      ] },
+    });
+  });
+  const filters = { lgbt: true, audience: 'family', period: '2020plus' } as const;
+  const result = await tmdb.search('Aventura', 'adventure', 1, filters);
+  assert.deepEqual(result.movies.map(({ id }) => id), ['tmdb-900001']);
+  assert.deepEqual(result.movies.map(({ lgbt, certification, certificationCountry }) => [lgbt, certification, certificationCountry]), [[true, 'PG', 'US']]);
+  const discover = await tmdb.discover('adventure', 120, filters, 3);
+  assert.deepEqual(discover.movies.map(({ id }) => id), ['tmdb-900001']);
 });
 
 test('keeps local results when TMDB is not configured or rate limits requests', async (t) => {

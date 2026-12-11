@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { GENRES, MOODS, MOOD_NAMES } from './catalog';
+import { matchesMovieFilters } from './movie-filters';
 import { Movie, Recommendation, RecommendationOptions, TmdbStatus } from './movie.model';
 import { MoviesService } from './movies.service';
 import { TmdbService } from './tmdb.service';
@@ -26,13 +27,18 @@ export function rankMovies(
     const hasGenre = movie.genres.includes(options.genre);
     const withinDuration = options.maxDuration === undefined ||
       (movie.durationMinutes !== null && movie.durationMinutes <= options.maxDuration);
-    return hasGenre && withinDuration;
+    return hasGenre && withinDuration && matchesMovieFilters(movie, options);
   });
 
   return eligible
     .map((movie) => {
       let score = 50;
       const reasons = [`Coincide con el género seleccionado: ${genreName(options.genre)}.`];
+      if (options.lgbt) reasons.push('Con representación LGBT+ verificada.');
+      if (options.lgbt && options.genre === 'horror' && movie.tags.includes('Terror queer')) {
+        score += 15;
+        reasons[1] = 'TMDB la etiqueta específicamente como terror queer.';
+      }
       if (options.mood && movie.moods.includes(options.mood)) {
         score += 30;
         const moodName = MOOD_NAMES[options.mood as keyof typeof MOOD_NAMES];
@@ -71,10 +77,11 @@ function genreName(slug: string): string {
 export class RecommendationService {
   constructor(private readonly movies: MoviesService, private readonly tmdb: TmdbService) {}
 
-  async recommend(options: Omit<RecommendationOptions, 'limit'>): Promise<{
+  async recommend(options: RecommendationOptions): Promise<{
     genre: string;
     mood: string | null;
     maxDuration: number | null;
+    limit: 3 | 5 | 10;
     recommendations: Recommendation[];
     tmdb: TmdbStatus;
   }> {
@@ -92,17 +99,19 @@ export class RecommendationService {
       throw new BadRequestException('maxDuration debe ser un número entero entre 1 y 600.');
     }
 
+    const { lgbt, audience, period, limit = 5 } = options;
+    const movieFilters = { lgbt, audience, period };
     const [catalog, remote] = await Promise.all([
-      this.movies.findAll({ genre }),
-      this.tmdb.discover(genre, maxDuration),
+      this.movies.findAll({ genre, ...movieFilters }),
+      this.tmdb.discover(genre, maxDuration, movieFilters, limit),
     ]);
-    const filters = { genre, mood, maxDuration };
+    const filters = { genre, mood, maxDuration, limit, ...movieFilters };
     const recommendations = rankMovies([...catalog, ...remote.movies], filters);
     // Surface one eligible discovery even when the curated titles score higher.
-    if (recommendations.length === 5 && !recommendations.some(({ movie }) => movie.source === 'tmdb')) {
-      const [discovery] = rankMovies(remote.movies, { ...filters, limit: 1 });
-      if (discovery) recommendations[4] = discovery;
+    if (recommendations.length === limit && !recommendations.some(({ movie }) => movie.source === 'tmdb')) {
+      const [discovery] = rankMovies(remote.movies, filters);
+      if (discovery) recommendations[limit - 1] = discovery;
     }
-    return { genre, mood: mood ?? null, maxDuration: maxDuration ?? null, recommendations, tmdb: remote.tmdb };
+    return { genre, mood: mood ?? null, maxDuration: maxDuration ?? null, limit, recommendations, tmdb: remote.tmdb };
   }
 }

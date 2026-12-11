@@ -48,14 +48,24 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
           genres TEXT[] NOT NULL,
           moods TEXT[] NOT NULL,
           tags TEXT[] NOT NULL,
-          art_key TEXT NOT NULL
+          art_key TEXT NOT NULL,
+          is_lgbt BOOLEAN NOT NULL DEFAULT FALSE,
+          certification TEXT,
+          certification_country TEXT,
+          poster_path TEXT
         )
       `);
+      await client.query('ALTER TABLE movies ADD COLUMN IF NOT EXISTS is_lgbt BOOLEAN NOT NULL DEFAULT FALSE');
+      await client.query('ALTER TABLE movies ADD COLUMN IF NOT EXISTS certification TEXT');
+      await client.query('ALTER TABLE movies ADD COLUMN IF NOT EXISTS certification_country TEXT');
+      await client.query('ALTER TABLE movies ADD COLUMN IF NOT EXISTS poster_path TEXT');
 
       for (const movie of SEED_MOVIES) {
         await client.query(
-          `INSERT INTO movies (id, title, year, director, overview, duration_minutes, genres, moods, tags, art_key)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          `INSERT INTO movies (
+             id, title, year, director, overview, duration_minutes, genres, moods, tags, art_key,
+             is_lgbt, certification, certification_country, poster_path
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
            ON CONFLICT (id) DO UPDATE SET
              title = EXCLUDED.title,
              year = EXCLUDED.year,
@@ -65,7 +75,11 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
              genres = EXCLUDED.genres,
              moods = EXCLUDED.moods,
              tags = EXCLUDED.tags,
-             art_key = EXCLUDED.art_key`,
+             art_key = EXCLUDED.art_key,
+             is_lgbt = EXCLUDED.is_lgbt,
+             certification = EXCLUDED.certification,
+             certification_country = EXCLUDED.certification_country,
+             poster_path = EXCLUDED.poster_path`,
           [
             movie.id,
             movie.title,
@@ -77,6 +91,10 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
             movie.moods,
             movie.tags,
             movie.artKey,
+            movie.lgbt === true,
+            movie.certification ?? null,
+            movie.certificationCountry ?? null,
+            movie.posterPath ?? null,
           ],
         );
       }

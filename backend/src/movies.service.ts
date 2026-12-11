@@ -1,7 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { GENRES } from './catalog';
 import { DatabaseService } from './database.service';
-import { Genre, Movie } from './movie.model';
+import { AUDIENCES, RELEASE_PERIODS, US_CERTIFICATIONS, AUDIENCE_CERTIFICATIONS, periodDateBounds } from './movie-filters';
+import { Genre, Movie, MovieFilters } from './movie.model';
 import { equivalentLocalId, TmdbService } from './tmdb.service';
 
 interface MovieRow {
@@ -15,9 +16,13 @@ interface MovieRow {
   moods: string[];
   tags: string[];
   art_key: string;
+  is_lgbt: boolean;
+  certification: string | null;
+  certification_country: string | null;
+  poster_path: string | null;
 }
 
-export interface MovieSearchOptions {
+export interface MovieSearchOptions extends MovieFilters {
   genre?: string;
   search?: string;
   sort?: 'title' | 'year' | 'duration';
@@ -45,11 +50,22 @@ export class MoviesService {
     if (genre && !GENRES.some((item) => item.slug === genre)) {
       throw new BadRequestException('El género seleccionado no es válido.');
     }
+    if (options.audience && !(AUDIENCES as readonly string[]).includes(options.audience)) {
+      throw new BadRequestException('La clasificación de audiencia no es válida.');
+    }
+    if (options.period && !(RELEASE_PERIODS as readonly string[]).includes(options.period)) {
+      throw new BadRequestException('El periodo seleccionado no es válido.');
+    }
+    if (options.lgbt !== undefined && typeof options.lgbt !== 'boolean') {
+      throw new BadRequestException('El filtro LGBT+ debe ser true o false.');
+    }
     if (!Object.hasOwn(ORDERING, sort)) {
       throw new BadRequestException("El orden debe ser 'title', 'year' o 'duration'.");
     }
-    const localPromise = page === 1 ? this.findAll({ genre, search, sort }) : Promise.resolve([]);
-    const remotePromise = this.tmdb.search(search, genre, page);
+    const { lgbt, audience, period } = options;
+    const filters = { lgbt, audience, period };
+    const localPromise = page === 1 ? this.findAll({ ...filters, genre, search, sort }) : Promise.resolve([]);
+    const remotePromise = this.tmdb.search(search, genre, page, filters);
     const [local, remote] = await Promise.all([localPromise, remotePromise]);
     const localIds = new Set(local.map(({ id }) => id));
     const external = remote.movies.filter(({ id }) => !localIds.has(equivalentLocalId(id)));
@@ -80,9 +96,24 @@ export class MoviesService {
       const parameter = `$${values.length}`;
       where.push(`(LOWER(title) LIKE ${parameter} ESCAPE '\\' OR LOWER(director) LIKE ${parameter} ESCAPE '\\' OR LOWER(overview) LIKE ${parameter} ESCAPE '\\' OR EXISTS (SELECT 1 FROM UNNEST(tags) AS tag WHERE LOWER(tag) LIKE ${parameter} ESCAPE '\\'))`);
     }
+    if (options.lgbt === true) where.push('is_lgbt = TRUE');
+    if (options.audience) {
+      values.push(AUDIENCE_CERTIFICATIONS[options.audience]);
+      where.push(`certification_country = 'US' AND certification = ANY($${values.length})`);
+    }
+    const bounds = periodDateBounds(options.period);
+    if (bounds.gte) {
+      values.push(Number(bounds.gte.slice(0, 4)));
+      where.push(`year >= $${values.length}`);
+    }
+    if (bounds.lte) {
+      values.push(Number(bounds.lte.slice(0, 4)));
+      where.push(`year <= $${values.length}`);
+    }
     const predicate = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const result = await this.database.query<MovieRow>(
-      `SELECT id, title, year, director, overview, duration_minutes, genres, moods, tags, art_key
+      `SELECT id, title, year, director, overview, duration_minutes, genres, moods, tags, art_key,
+              is_lgbt, certification, certification_country, poster_path
        FROM movies ${predicate} ORDER BY ${ORDERING[sort]}`,
       values,
     );
@@ -93,7 +124,8 @@ export class MoviesService {
     const tmdbId = /^tmdb-([1-9]\d{0,9})$/.exec(id)?.[1];
     if (tmdbId) return this.tmdb.findById(Number(tmdbId));
     const result = await this.database.query<MovieRow>(
-      `SELECT id, title, year, director, overview, duration_minutes, genres, moods, tags, art_key
+      `SELECT id, title, year, director, overview, duration_minutes, genres, moods, tags, art_key,
+              is_lgbt, certification, certification_country, poster_path
        FROM movies WHERE id = $1`,
       [id],
     );
@@ -114,6 +146,12 @@ function toMovie(row: MovieRow): Movie {
     moods: row.moods,
     tags: row.tags,
     artKey: row.art_key,
+    ...(row.is_lgbt ? { lgbt: true as const } : {}),
+    ...(row.certification_country === 'US' && US_CERTIFICATIONS.includes(row.certification as (typeof US_CERTIFICATIONS)[number])
+      ? { certification: row.certification as Movie['certification'], certificationCountry: 'US' as const }
+      : {}),
+    ...(row.poster_path && /^\/[\w-]+\.(?:jpg|png|webp)$/i.test(row.poster_path)
+      ? { posterPath: row.poster_path } : {}),
   };
 }
 
