@@ -1,4 +1,7 @@
 export type Genre = { slug: string; name: string }
+export type Audience = 'family' | 'teen' | 'adult'
+export type Period = 'pre2000' | '2000s' | '2010s' | '2020plus'
+export type RecommendationLimit = 3 | 5 | 10
 
 export type Movie = {
   id: string
@@ -11,8 +14,12 @@ export type Movie = {
   moods: string[]
   tags: string[]
   artKey: string
+  lgbt?: boolean
+  certification?: 'G' | 'PG' | 'PG-13' | 'R' | 'NC-17'
+  certificationCountry?: 'US'
   posterPath?: string
   source?: 'tmdb'
+  imdbId?: string
 }
 
 export type TmdbStatus = 'disabled' | 'available' | 'unavailable'
@@ -42,6 +49,9 @@ export async function getMovies(options: {
   search?: string
   sort?: 'title' | 'year' | 'duration'
   page?: number
+  lgbt?: boolean
+  audience?: Audience
+  period?: Period
   signal?: AbortSignal
 } = {}) {
   const params = new URLSearchParams()
@@ -49,6 +59,9 @@ export async function getMovies(options: {
   if (options.search?.trim()) params.set('search', options.search.trim())
   params.set('sort', options.sort || 'title')
   if (options.page && options.page > 1) params.set('page', String(options.page))
+  if (options.lgbt) params.set('lgbt', 'true')
+  if (options.audience) params.set('audience', options.audience)
+  if (options.period) params.set('period', options.period)
   return request<{ movies: Movie[]; hasMore: boolean; tmdb: TmdbStatus }>(`/api/movies?${params}`, options.signal)
 }
 
@@ -60,11 +73,19 @@ export async function getRecommendations(options: {
   genre?: string
   mood?: string
   maxDuration?: number
+  lgbt?: boolean
+  audience?: Audience
+  period?: Period
+  limit?: RecommendationLimit
   signal?: AbortSignal
 } = {}) {
   const params = new URLSearchParams()
   if (options.genre) params.set('genre', options.genre)
   if (options.mood) params.set('mood', options.mood)
   if (options.maxDuration) params.set('maxDuration', String(options.maxDuration))
+  if (options.lgbt) params.set('lgbt', 'true')
+  if (options.audience) params.set('audience', options.audience)
+  if (options.period) params.set('period', options.period)
+  if (options.limit) params.set('limit', String(options.limit))
   return request<{ recommendations: Recommendation[]; tmdb: TmdbStatus }>(`/api/recommendations?${params}`, options.signal)
 }
