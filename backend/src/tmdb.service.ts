@@ -76,9 +76,6 @@ export class TmdbService {
   async search(query: string, genre: string | undefined, page: number, filters: MovieFilters = {}) {
     const empty = { movies: [] as Movie[], hasMore: false };
     if (!this.token) return { ...empty, tmdb: 'disabled' as const };
-    if (!query && !genre && !filters.lgbt && !filters.audience && !filters.period) {
-      return { ...empty, tmdb: 'available' as const };
-    }
 
     try {
       const response = query

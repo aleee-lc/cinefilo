@@ -71,6 +71,7 @@ await json('/api/movies?period=otra', 400);
 await json('/api/recommendations?genre=drama&limit=100', 400);
 
 if (process.env.CINEFILO_LIVE_TMDB === '1') {
+  assert.ok(movies.some(({ source }) => source === 'tmdb'), 'La primera página también descubre títulos de TMDB');
   const discovery = await json('/api/movies?genre=horror&lgbt=true');
   assert.equal(discovery.tmdb, 'available');
   assert.ok(discovery.movies.some(({ source }) => source === 'tmdb'), 'Explorar por género consulta TMDB');
@@ -87,4 +88,4 @@ if (process.env.CINEFILO_LIVE_TMDB === '1') {
   console.log(`TMDB en vivo · ${discovery.movies.length} títulos de terror LGBT+ · ficha de Leviticus enlazada a IMDb`);
 }
 
-console.log(`Cinéfilo OK · ${movies.length} películas · ${genres.length} géneros · LGBT+, público, época y cantidad · manifiesto instalable`);
+console.log(`Cinéfilo OK · ${movies.filter(({ source }) => source !== 'tmdb').length} películas locales · ${genres.length} géneros · LGBT+, público, época y cantidad · manifiesto instalable`);

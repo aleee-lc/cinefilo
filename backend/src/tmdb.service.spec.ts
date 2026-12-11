@@ -91,6 +91,18 @@ test('includes an eligible TMDB recommendation and verifies actual runtime when 
   assert.equal(fetchMock.mock.callCount(), 3);
 });
 
+test('browses TMDB without requiring a query or genre and keeps the local collection', async (t) => {
+  const tmdb = makeTmdb('test-token');
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    assert.equal(url.pathname, '/3/discover/movie');
+    assert.equal(url.searchParams.has('with_genres'), false);
+    return Response.json({ total_pages: 4, results: [remoteMovie, { ...remoteMovie, id: 603 }] });
+  });
+  const result = await makeMovies(tmdb).list({}, 1);
+  assert.ok(result.hasMore);
+  assert.deepEqual(result.movies.map(({ id }) => id), ['tmdb-900001', local.id]);
+});
+
 test('TMDB admits only verified LGBT+ titles with an eligible US certification and release period', async (t) => {
   const tmdb = makeTmdb('test-token');
   t.mock.method(globalThis, 'fetch', async (url: URL) => {
