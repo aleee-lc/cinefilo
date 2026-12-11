@@ -147,10 +147,12 @@ export class TmdbService {
     };
     if (genre) params.with_genres = String(GENRE_IDS[genre as keyof typeof GENRE_IDS]);
     if (bounds.gte) params['primary_release_date.gte'] = bounds.gte;
-    // Discovery supports one OR group. Check every active condition after enriching results.
+    // For two themes, request the intersection of their broadest keywords.
+    // Search by title still checks the complete sets after enrichment.
     const keywords = filters.season ? SEASON_KEYWORDS[filters.season]
       : heartbreak ? HEARTBREAK_KEYWORDS : filters.lgbt ? [...LGBT_KEYWORDS] : [];
     if (keywords.length > 0) params.with_keywords = keywords.join('|');
+    if (filters.season && filters.lgbt) params.with_keywords = `${SEASON_KEYWORDS[filters.season][0]},158718`;
     if (filters.audience) {
       params.certification_country = 'US';
       params.certification = AUDIENCE_CERTIFICATIONS[filters.audience].join('|');
